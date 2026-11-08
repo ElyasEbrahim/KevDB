@@ -10,14 +10,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - Phase 16 of the database experiments, run and analysed: which rows of a query deserve the expensive answer. Replays
   cached answers on 15,388 movie reviews and 3,949 restaurant sentences with human labels; no model is called. Spending
-  human labels by the query's group key needs 7–12× fewer labels than uniform or confidence-based sampling for per-group
-  answers; weights, thresholds and rare categories add little, joins that repeat rows heavily up to 21×; second models
-  share Jev's errors and cannot replace the human labels. Results in `experiments/database/README.md`, protocol and
+  human labels by the query's group key needs 4.3–7.4× fewer labels than uniform or confidence-based sampling for
+  per-group answers; weights, thresholds and rare categories add little, joins that repeat rows heavily up to 13×; second
+  models share Jev's errors and cannot replace the human labels. Results in `experiments/database/README.md`, protocol and
   execution record in `experiments/database/protocol/p16.txt`, scripts `experiments/database/p16_*` and
   `tests/test_p16.py`.
 - `kevdb.allocation`: spend a labelling budget on the rows a query's answer depends on (group key, weights, join counts)
   and turn the labels into per-group estimates with 95% intervals that stay valid whatever the model's bias. Documented
   in `docs/allocation.md`, demonstrated on cached answers by `experiments/database/p16_demo.py`.
+- Phase 17 of the database experiments, run and analysed: labels for a query over a real join. On 20,058 arXiv papers
+  of 2020 and their citations (OpenAlex), designs that ignore citations need 8.6–12× the labels of choosing papers by
+  their citations, and per citing year their intervals miss the coverage line; Jev is wrong more often on the most-cited
+  papers. Labelling each movie until its 60% verdict is settled takes a third of the labels of the best fixed budget,
+  but not for ±10-point estimates. Data fetched by `experiments/database/p17_fetch.py`, answers by `p17_collect.py`
+  (Jev $0.62); results in `experiments/database/README.md`, protocol and execution record in
+  `experiments/database/protocol/p17.txt`, scripts `experiments/database/p17_*` and `tests/test_p17.py`.
+
+### Changed
+
+- `kevdb.allocation` labels for certain the rows whose influence alone would give them a chance of one, and spreads the
+  uniform fifth of the budget over the other rows. Spreading it over every row kept those rows below certainty, and with
+  heavy-tailed weights the 95% intervals covered too rarely (phase 17's rehearsal: 92%, worst tenth 88–89%). Where rows
+  are capped it also needs fewer labels for the same error (the earlier rule needed 1.06–1.53× as many on phase 16's
+  queries); where none is, the design is unchanged. Tests check that it reproduces phase 17's design exactly, and phase
+  16's where nothing is capped. The savings in `docs/allocation.md` are re-measured with this rule on phase 16's data
+  (`experiments/database/p17_posthoc.py`, post hoc), counting at most as many labels as there are rows.
+
+### Fixed
+
+- Phase 16's labels-needed multiples beyond each query's largest budget extrapolated with slope −1, ignored the finite
+  population and could exceed the number of rows. Recomputed with phase 17's rule, the per-group savings are 4.3–7.4×
+  (published as 7–12×) and the heavy-join ones up to 13× (published as up to 21×); no reading changed. The README, the
+  summaries and `p16_figures.py` use the corrected multiples; the record is in `experiments/database/protocol/p16.txt`.
 
 ## [0.2.0] - 2026-10-24
 

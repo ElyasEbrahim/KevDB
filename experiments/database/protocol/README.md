@@ -23,6 +23,8 @@ stopping rules written before the run, followed by notes on deviations appended 
 | `p14.txt` | is Kev-0.8B's drop on movie reviews in phase 10 a property of seed 1 or of training without padding? (written, frozen and run 2026-10-23; a false start before the rehearsal and the execution record are appended at its end) |
 | `p16.txt` | can the query decide which rows get the expensive answer? (written and frozen 2026-10-31 before any design was run on real labels, then run; one deviation and the execution record are appended at its end) |
 | `p16_plan.md` | phase 16 plan, with the check of earlier work in the papers' own text. `p16.txt` prevails on criteria |
+| `p17.txt` | on a real join, should the records it reuses most get the labels, and does labelling until the requirement is met save labels? (written 2026-11-01 before any model answer was collected, frozen before any design was run on real labels, then run; the freeze block and the execution record are appended at its end) |
+| `p17_plan.md` | phase 17 plan, with the check of earlier work. `p17.txt` prevails on criteria |
 
 ## Paths and checksums
 

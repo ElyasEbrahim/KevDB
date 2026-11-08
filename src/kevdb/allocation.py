@@ -4,13 +4,15 @@ A cheap model has answered every row with a probability p; a person labels some 
 so each estimate is unbiased against the human labels whatever the model's bias, and comes with a 95% interval. Which rows
 get a label decides how many labels are needed. A row is chosen with a probability proportional to its influence on the
 query's outputs (its weight divided by its group's total, summed over the groups it counts in) times the model's
-uncertainty sqrt(p(1 - p)). A fifth of the budget is spread uniformly, so that no row's chance is negligible, even where the
-model is confidently wrong.
+uncertainty sqrt(p(1 - p)). A row whose chance would reach one this way is labelled for certain, and a fifth of the rest
+of the budget is spread uniformly over the other rows, so that no row's chance is negligible, even where the model is
+confidently wrong.
 
-Phase 16 of experiments/database measured this design on 15,388 movie reviews and 3,949 restaurant sentences: for
-per-group shares, uniform or confidence-only sampling needs 7 to 12 times its labels for the same error, and group-only
-sampling up to 20 times when a join repeats rows heavily. Spending part of the budget on a human pilot to locate the errors
-did not do better than the model's uncertainty, so there is no pilot stage. See experiments/database/README.md, "Phase 16".
+Measured on phase 16's 15,388 movie reviews (re-measured with this rule after phase 17, post hoc): for per-group shares,
+uniform or confidence-only sampling needs 4.6 to 5.9 times its labels for the same error, and up to 18 times when a join
+repeats rows heavily; on phase 17's citation-weighted shares of 17,797 arXiv papers, 10 to 12 times. Spending part of the
+budget on a human pilot to locate the errors did not do better than the model's uncertainty, so there is no pilot stage.
+See experiments/database/README.md, "Phase 16" and "Phase 17", and docs/allocation.md.
 
     plan = allocation.plan(con, "reviews", key="id", p="p", group="movie", budget=2000)
     plan.rows()                       # the rows to label: key, p, inclusion_probability (a pyarrow table)
@@ -31,7 +33,7 @@ import duckdb
 import numpy as np
 import pyarrow as pa
 
-MIX = 0.2  # share of the budget spread uniformly over the rows
+MIX = 0.2  # share of the budget spread uniformly over the rows that are not labelled for certain
 
 
 def folds(keys: list, salt: str = "kevdb:") -> np.ndarray:
@@ -60,6 +62,20 @@ def water_fill(u: np.ndarray, target: float) -> np.ndarray:
     pi[capped] = 1.0
     pi[free] = lam * u[free]
     return pi
+
+
+def mixture(filled: np.ndarray, target: float) -> np.ndarray:
+    """(1 - MIX) filled + MIX target / n, except that the rows the water-filling capped keep pi = 1 and the uniform part goes to
+    the others. Phase 17 of experiments/database: with heavy-tailed weights, mixing every row kept the most influential ones
+    below certainty and the 95% intervals covered too rarely."""
+    cap = filled >= 1.0
+    if not cap.any():
+        return (1 - MIX) * filled + MIX * target / len(filled)
+    out = np.ones_like(filled)
+    rest = ~cap
+    if rest.any():
+        out[rest] = (1 - MIX) * filled[rest] + MIX * (target - cap.sum()) / rest.sum()
+    return out
 
 
 def _line(p: np.ndarray, y: np.ndarray, w: np.ndarray) -> tuple[float, float]:
@@ -187,6 +203,6 @@ def plan(con: duckdb.DuckDBPyConnection, table: str, *, key: str, p: str, budget
     for j in (0, 1):  # each fold carries its share of the budget
         rows = fold == j
         target = budget * rows.sum() / N
-        pi[rows] = (1 - MIX) * water_fill(score[rows], target) + MIX * target / rows.sum()
+        pi[rows] = mixture(water_fill(score[rows], target), target)
     u = np.random.default_rng(seed).random(N) if uniforms is None else np.asarray(uniforms, float)
     return Plan(keys, probs, outputs, member_row, member_output, influence, pi, u < pi, fold)

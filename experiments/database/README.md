@@ -1,4 +1,4 @@
-# Decision models inside DuckDB (phases 0–16)
+# Decision models inside DuckDB (phases 0–17)
 
 This folder holds the experiments behind `kevdb`'s SQL functions (`src/kevdb/`): decision models executed as DuckDB
 functions for semantic predicates, and their probabilities used as "semantic statistics" by the database.
@@ -6,26 +6,36 @@ functions for semantic predicates, and their probabilities used as "semantic sta
 Phases 0–5 use the hosted Jev API (TypeSafe AI's decision model, which answers yes/no, multiple-choice and score
 questions with probabilities) and generative LLMs. From phase 6 on the subject is the open, Jev-compatible models that
 run on a laptop. Phases 0–5 ran on 2026-10-07, phase 6 on 2026-10-11, phase 7 on 2026-10-12/13, phases 8 and 9 on
-2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23 and phase 16 on 2026-10-31
-(phase 15 is a plan on hold, not in this repository). Phase 16 asks which rows of a query deserve the expensive answer and replays the
-answers collected in phases 2–6. Other experiments (entity matching, classification, query plans) are listed in
-[experiments/README.md](../README.md).
+2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31 and
+phase 17 on 2026-11-01 (phase 15 is a plan on hold, not in this repository). Phase 16 asks which rows of a query deserve the expensive
+answer and replays the answers collected in phases 2–6; phase 17 asks the same on a real join, arXiv papers and their citations.
+Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
 was collected. Results added after seeing the data are marked as post hoc.
 
 ## Summary
 
-**Spending labels by the query (phase 16)**
+**Spending labels by the query (phases 16–17)**
 
 - **Row accuracy says little about the final answer.** With 91% of the movie reviews right, Jev's share of positive
   reviews is 5.9 points low, a quarter of the movies are off by more than 10 points, and the bias differs by movie,
-  critic, publication and genre.
+  critic, publication and genre (phase 16).
 - **Human labels spent by the query keep the answer reliable with far fewer labels, mostly through the group key.** For
-  per-group shares, picking rows by group needs 7–12× fewer labels than uniform or confidence-based sampling. The query's
-  weights, thresholds and rare categories add 1.0–1.4×; only joins that repeat rows heavily gain more (1.7–21×).
+  per-group shares, picking rows by group needs 4.3–7.4× fewer labels than uniform or confidence-based sampling. The
+  query's weights, thresholds and rare categories add 1.0–1.4×; only joins that repeat rows heavily gain more (1.7–13×,
+  on simulated repetitions) (phase 16).
 - **Another model cannot stand in for the human labels.** Second models are wrong on 64–85% of the reviews Jev gets
-  wrong; used as the reference, their 95% intervals almost never cover the human truth.
+  wrong; used as the reference, their 95% intervals almost never cover the human truth (phase 16).
+- **On a real join, label the records the join counts most.** For the citation-weighted topic shares of 20,058 arXiv
+  papers, choosing papers by their citations needs 8.6–12× fewer labels than designs that ignore them, which per citing
+  year also miss the coverage line. The citation count alone does almost all of it (phase 17).
+- **The model is wrong more often where the answer is most sensitive.** Jev gets a topic wrong on 24% of the uncited
+  papers and on 37% of those cited 100 times or more; counted alone, its answers give machine learning 39% of the
+  citations instead of 18% (phase 17).
+- **Labelling each group until its requirement is met pays off for a verdict, not for an estimate.** Deciding which
+  movies are at least 60% positive takes a third of the labels of the best fixed budget; a ±10-point share per movie or
+  per publication takes more (phase 17).
 
 **Open models (phases 6–14)**
 
@@ -1104,7 +1114,7 @@ truth (mean coverage at least 93%, the worst tenth of the outputs at least 90%).
 best earlier design that meets this needs at least 1.5× its labels. Each query, design and budget is drawn 2,000 times.
 
 **Result: choosing rows from the query pays off only where a join repeats rows many times. For per-group answers the group
-key alone picks the right rows, and needs 7–12× fewer labels than uniform or confidence-based sampling.**
+key alone picks the right rows, and needs 4.3–7.4× fewer labels than uniform or confidence-based sampling.**
 
 ![Per-movie error of Jev's count against the movie's size](report/figures/p16_propagation.en.png)
 
@@ -1115,7 +1125,9 @@ follows from the whole table's error rates; 21% of the movies lie beyond what in
 ![Labels needed by each design, relative to the query-aware design](report/figures/p16_allocation.en.png)
 
 *Labels each design needs to reach the query-aware design's error at the primary budget: 2,000 labels for per-group
-answers, 500 for single numbers, 400 sentences for the restaurant shares. \* Simulated repetitions.*
+answers, 500 for single numbers, 400 sentences for the restaurant shares. Beyond the largest budget run, the error is
+extended with the finite population (phase 17's rule, applied after the run), so no design needs more labels than there
+are reviews. \* Simulated repetitions.*
 
 ![Second models: shared errors, and coverage when one replaces the human labels](report/figures/p16_second_models.en.png)
 
@@ -1127,11 +1139,11 @@ share of positive reviews when a second model's answers replace the human labels
   shrink it. A quarter of the movies are off by more than 10 points (the worst by 40), and 17 of 172 fresh/rotten verdicts
   flip. The bias differs by movie, critic, publication and genre (each p = .001, the smallest a 1,000-shuffle test gives).
 - **For groups, knowing the group key is enough.** Per movie, per genre and for the mean of the movie shares, the
-  query-aware design and the group-key design pick the same rows. Uniform sampling needs 8–12× their labels, sampling by
-  confidence 7–10×. ABae-GroupBy as published, which does not correct the model with the labels, needs 1.6×.
+  query-aware design and the group-key design pick the same rows. Uniform sampling needs 4.8–7.4× their labels, sampling
+  by confidence 4.3–6.2×. ABae-GroupBy as published, which does not correct the model with the labels, needs 1.6×.
 - **The query's further structure pays off only for heavy reuse.** Weighting by box office saves 1.4× over the group key,
   and favouring the movies near 60% saves 1.23× (0.84 against 1.11 wrong verdicts at 2,000 labels); both stay under the
-  1.5× line. When the fact table repeats reviews with a heavy-tailed count, the group-key design needs 1.7×, 14× and 21×
+  1.5× line. When the fact table repeats reviews with a heavy-tailed count, the group-key design needs 1.7×, 11× and 13×
   the labels. The real genre table repeats a review at most six times, which gains nothing. On the 21 restaurant shares
   the query-aware design does no better than sampling by confidence, or even uniformly (they need 0.95–0.96× its labels).
 - **The human pilot found the errors no better than the model's confidence.** Confidence in its place needed 0.95–1.10×
@@ -1160,6 +1172,127 @@ counts. Spend human labels by each row's influence and the model's uncertainty, 
 than trusting it or a second model. [`kevdb.allocation`](../../docs/allocation.md) does this in DuckDB.
 
 Cost: none (answers replayed from the cache). Machine time: 3 minutes for 899 settings × 2,000 draws.
+
+### Phase 17: should the records a join reuses most get the labels, and when can labelling stop?
+
+Phase 16 found that a query's structure beyond the group key pays off only when a join repeats rows many times, and the
+repetitions there were simulated. This phase tests it on a real join: a model labels papers by topic, and the query
+aggregates the citations they receive, so each paper's label counts once per citation. A second question: instead of a
+fixed budget, label each output until its requirement is met, with intervals that stay valid however long the labelling
+goes on. Criteria: [protocol/p17.txt](protocol/p17.txt), frozen before any design was run on real labels; the plan and
+the check of earlier work: [protocol/p17_plan.md](protocol/p17_plan.md).
+
+**Data.**
+- Papers: the 20,058 computer-science papers first submitted to arXiv from January to May 2020 that OpenAlex lists with
+  a record of their own (of 20,158), with title and abstract. The truth is the primary category the authors chose; 57%
+  chose one of the five topics asked: computer vision, language, machine learning, robotics and security (cs.CV, cs.CL,
+  cs.LG, cs.RO, cs.CR). Jev answered the five yes/no questions in one request per paper through the official API;
+  Kev-0.8B, run locally, is the second cheap model.
+- Citations: the citations each paper received in 2021–2025, from OpenAlex, adding the published version's record where
+  OpenAlex keeps it apart from the arXiv one. 17,797 papers were cited, 874,122 times; the most-cited 1% of the papers
+  received 28% of the citations, the top tenth 67%.
+- For the second question, phase 16's 15,388 movie reviews with Jev's answers and the critics' verdicts.
+
+**Queries.**
+- Citation-weighted topic shares: of all citations to these papers, the share that goes to each topic (5 outputs). A
+  paper counts once per citation.
+- The same per citing year, 2021–2025 (25 outputs); a paper counts in every year it was cited.
+- Control: the share of papers in each topic, without citations, where every paper weighs the same.
+- Labelling until met: per movie, the share of positive reviews within ±10 points; per movie, fresh or not at 60% (a
+  movie between 55% and 65% may go either way); per publication (1,492), the share within ±10 points.
+
+**Designs.** As in phase 16, each design buys human labels for some papers and corrects the cheap answers with them, so
+the estimate is unbiased against the truth whatever the model's bias. The designs differ in which papers they pick:
+uniformly; by the model's confidence; by the group key only (every cited paper weighs the same, within each citing year
+for the per-year shares); by the citation count only, in proportion to each paper's weight in the answer; and
+query-aware, that weight times the model's uncertainty (the design of `kevdb.allocation`). A paper whose weight would give
+it a chance above one is labelled for certain: in the query-aware design at 1,000 labels, 107 papers that together carry
+22% of the citations. The comparison is the number of labels
+each design needs for the same error, with phase 16's coverage line (mean coverage at least 93%, the worst tenth of the
+outputs at least 90%), at budgets of 100 to 16,000 labels, 2,000 draws each. Citations pay off if every design that
+ignores them and meets the line needs at least 1.5× the query-aware design's labels; if none of them meets the line,
+that is a gain in validity.
+
+For the second question, the reviews of each movie or publication are labelled one at a time in a random order, and the
+output stops as soon as its requirement is met: a 95% interval within ±10 points, or wholly above 55% or below 65%. The
+intervals are confidence sequences for sampling without replacement (Waudby-Smith and Ramdas), valid whenever the
+labelling stops, with Jev's probabilities as a control variate or with the labels only. This pays off if phase 16's best
+fixed-budget design that meets the coverage line needs at least 1.5× the labels for the same error.
+
+**Result: on a real join, choosing papers by how often the join counts them pays off. Designs that ignore the citations
+need 8.6–12× the labels, and per citing year their intervals fall short of the coverage line; the citation count alone
+does almost all of it. Labelling until the requirement is met pays off for the 60% verdict, not for ±10-point shares.**
+
+![Labels needed by each design, relative to the query-aware design](report/figures/p17_reuse.en.png)
+
+*Labels each design needs to reach the query-aware design's error at 1,000 labels. Hollow: the design's 95% intervals
+miss the coverage line at 1,000 labels. The lower rows repeat the reading with Kev-0.8B as the cheap model, and with the
+citations of the arXiv record only.*
+
+![Jev's errors by citation count, and its answers counted without labels](report/figures/p17_errors.en.png)
+
+*Left: share of papers on which at least one of Jev's five yes/no answers is wrong, by the citations the paper received.
+Right: error of each topic's share of the citations when Jev's yes answers are counted, without labels.*
+
+![Reviews labelled until the requirement is met, against fixed budgets](report/figures/p17_sequential.en.png)
+
+*Reviews labelled until every movie or publication meets its requirement, and the labels phase 16's best fixed-budget
+design needs for the same error. \* Beyond the largest fixed budget run (12,000 reviews), at which those designs still
+get 0.08 movies wrong: extrapolated.*
+
+- **A few papers decide a citation-weighted answer.** With 1,000 labels the query-aware design is off by 0.3–0.8 points
+  per topic (typical error), and its intervals cover the truth 94.5% of the time. A uniform sample of 1,000 papers is off
+  by up to 5.7 points; to be as accurate it needs about 11,700 of the 17,797 cited papers. Sampling by confidence needs
+  10.1× the labels, by group key 8.9× (and misses the coverage line).
+- **Per citing year, only the designs that use citations keep honest intervals.** On the 25 year-by-topic shares,
+  uniform, confidence-based and group-key sampling cover the truth less than 90% of the time on the worst tenth of the
+  outputs (85–88%); the query-aware design 94%. For its error they would need 8.6–11.2× the labels.
+- **The citation count alone does almost all of it.** Picking papers in proportion to their citations needs 0.99–1.06×
+  the query-aware design's labels: the model's uncertainty saves at most 6%. On the control, where every paper weighs
+  the same, no design gains (0.99–1.09×), and the pairs that equal weights make identical (query-aware and confidence,
+  citation count and uniform) give identical results.
+- **Jev is wrong more often on the papers the answer leans on.** It gets at least one of the five topics wrong on 24% of
+  the papers never cited in 2021–2025 and on 37% of those cited 100 times or more (citation-weighted minus plain error
+  rate +5.8 points, p = .002). Nearly all of the rise is machine learning, wrong on 14.5% and 26.1% of them. Per topic
+  Jev is right on 80% (cs.LG) to 98% (cs.RO) of the papers. Kev-0.8B, wrong on at least one topic for 82% of the papers,
+  shows the same rise (73% to 92%, p = .001).
+- **Counted without labels, Jev's answers are biased where the citations are.** Its yes answers give machine learning
+  39% of the citations instead of 18% (+20.9 points; its probabilities +23.7) and computer vision 6.5 points too many.
+  The most-cited 1% of the cited papers account for 6.8 of the 23.7 points. Per citing year the counted shares are off
+  by 6.0 points on average. More papers without labels do not shrink this.
+- **The same with the other model and the other citation table.** With Kev-0.8B as the cheap model, the designs that
+  ignore citations miss the coverage line on both queries and would need 8.8–12× the labels; the query-aware design meets
+  it (95%, worst tenth 94%). Counting only the arXiv record's citations gives the same verdicts (8.6–11×).
+- **Labelling until met pays off for the verdict.** Deciding whether each movie is at least 60% positive takes 4,471
+  reviews and gets no movie wrong in 2,000 draws. Phase 16's best fixed-budget designs (group key, query-aware, near the
+  line) still get 0.08 movies wrong at 12,000 reviews and would need about 13,300.
+- **For ±10-point shares a fixed budget is cheaper.** Labelling until met takes 7,120 reviews for the 172 movies and
+  12,854 for the 1,492 publications (84% of the reviews); fixed budgets spent by group reach the same error with about
+  1,080 and 8,050. Intervals that hold at any stopping time are wider than a fixed budget's: at stopping they covered
+  the truth every time, where 95% was asked.
+- **Jev's probabilities did not help the sequential design.** With the labels only it used fewer reviews on all three
+  (6,215, 3,527 and 12,698). A likely reason (post hoc): with the probabilities the interval works on y − p, whose range
+  is twice that of y, and with few reviews per movie the interval's range term dominates.
+- **Against the expectations written before the run**: as expected, citation-weighted answers pay off, the citation
+  count alone carries the gain, the control gains nothing, the errors differ by citation count, the arXiv-only citations
+  give the same verdicts, and labelling until met pays off for the verdict but not for ±10-point shares. Not as
+  expected: per citing year and with Kev-0.8B, the designs that ignore citations do not just need more labels, their
+  intervals miss the line; and the sequential design does better without the model's probabilities.
+
+**What it means for `kevdb`.** When a query counts records through a join, pass the join's count as the weight
+(`kevdb.allocation.plan(..., weight="citations")`): the module then picks records by their weight in the answer, which
+is what pays off here. Records whose weight caps their chance at one must be labelled for certain: phase 16's design,
+which spread a uniform fifth over every row, kept them below certainty, and in this phase's rehearsal on simulated
+heavy-tailed data that made the intervals too narrow (coverage 92%, worst tenth 88–89%). Since phase 17
+`kevdb.allocation` labels such rows for certain, as this phase's design did; a test checks that it reproduces it exactly.
+Replayed on phase 16's queries (post hoc, [p17_posthoc.py](p17_posthoc.py)), the rule also lowers the error where rows
+are capped: phase 16's design needed 1.06–1.53× its labels there (1.53× per movie), and nothing changes elsewhere.
+For a HAVING verdict per group, labelling each group until its interval clears the band takes a third of the labels; for
+an estimate per group, a fixed budget spent by the query takes fewer.
+
+Cost: Jev $0.62 for the five answers on 20,158 papers (official API); Kev-0.8B 32 minutes, free; the data from arXiv,
+OpenAlex and Semantic Scholar without a key, 69 MB in about 1.5 hours. Machine time of the run: 13 minutes for 372
+settings × 2,000 draws.
 
 ## Limitations
 
@@ -1223,6 +1356,13 @@ Cost: none (answers replayed from the cache). Machine time: 3 minutes for 899 se
   truth by definition; on movie reviews they are the critic's verdict, which the snippet does not always reveal. A
   label's price is not known, so budgets are counted in labels; the three-tier reading assumes a price of 100 model
   calls. Second models exist only on subsets (5,001, 1,851, 1,000 and 546 rows), so those readings run on the subsets.
+- Phase 17: one field (computer science), five months of 2020 and five topics. The authors' primary category is a choice
+  among overlapping fields, so the models disagree with it more than with a crisp label; that lowers accuracy, not
+  validity. The citation counts are OpenAlex's as fetched on 1 November 2026: incomplete (in a 100-paper check they
+  reached 91% of Semantic Scholar's), and a published version kept apart from the arXiv record is joined through DOIs and
+  a title check, which can miss or mismatch a few; a new fetch reads newer counts. Labelling capped papers for certain
+  was set on simulated labels. The sequential comparison uses phase 16's movie reviews and one kind of confidence
+  sequence; for the 60% verdict it extrapolates the fixed designs beyond 12,000 labels.
 - Phase 9: 128 reviews of one movie and one pair of opposite questions; the truth is the critics' overall verdict, not the
   text's sentiment, so no form reaches a high F1. Pairs are not independent, so intervals resample reviews. Kev-4B ran one
   question and one k. Times measured once. Packing with the second review kept in the state (phase 8's S) was not tested,
@@ -1292,7 +1432,17 @@ The primary analysis, success criteria and stopping rules of each phase were wri
   when every row of the output is labelled. It was fixed, recorded in protocol/p16.txt, and every setting was run again;
   no primary reading changed (the first run is kept). Before the freeze, three rules were set on simulated labels in the
   rehearsal: Student's t intervals (normal ones covered the smallest movies 88% of the time), the error decomposition
-  only on group queries, and the second-model line read on the query-aware design.
+  only on group queries, and the second-model line read on the query-aware design. After phase 17, the multiples beyond
+  each query's largest budget were recomputed with phase 17's rule: the frozen rule extrapolated with slope −1, ignored
+  the finite population and could ask for more labels than there are reviews. The per-group savings fell from 7–12× to
+  4.3–7.4× and the heavy-join ones from up to 21× to up to 13×; no reading changed (recorded in protocol/p16.txt).
+- Phase 17 ran without deviation: in one go, no interruption, no unanswered request (Jev and Kev-0.8B answered all
+  20,158 papers). Before the freeze, three rules were set in the rehearsal on simulated labels: papers the allocation caps
+  at one are labelled for certain (with phase 16's mixture the intervals covered 92%, the worst tenth 88–89%), the budgets
+  run to 16,000 labels, and labels needed beyond the largest budget uses the finite population (phase 16's slope gave more
+  labels than there are papers). While the data were fetched, the fetch changed how it asks Semantic Scholar (its limits
+  without a key) and how it matches OpenAlex records to papers; no label or answer was read. A server test before the
+  freeze showed three papers' categories next to Kev-0.8B's answers; protocol/p17.txt discloses it.
 - The follow-up's size was set by the remaining balance. OpenRouter reserves credit per in-flight request based on its
   output limit and rejects concurrent requests when the balance is low, so collection took three runs (lower output
   limit, less concurrency, waiting after rejections); no answer was analysed between them.
@@ -1383,10 +1533,20 @@ P7_NO_REPORT=1 ./experiments/database/p7_run.sh --model kev-0.8b && P7_MODEL=kev
 ./experiments/database/p16_run.sh                                 # about 3 min with 14 processes; out/database/p16/report.txt
 .venv/bin/python experiments/database/p16_figures.py              # the three figures, into report/figures/
 .venv/bin/python experiments/database/p16_demo.py                 # the same estimate through kevdb.allocation in DuckDB
+
+# Phase 17: a real join (arXiv papers and their citations) and labelling until the requirement is met. Needs TYPESAFE_API_KEY, and Kev-0.8B from phase 7
+.venv/bin/python -I experiments/database/p17_fetch.py             # arXiv, OpenAlex, Semantic Scholar, no key: about 1.5 h, 69 MB into experiments/database/data/p17/; a new fetch reads newer citation counts
+.venv/bin/python experiments/database/p17_collect.py plan --probe # the papers and the cost, projected from 20 of Jev's answers (under $0.001)
+.venv/bin/python experiments/database/p17_collect.py run jev      # official Jev API, about 6 min and $0.62
+.venv/bin/python experiments/database/p17_collect.py run kev-0.8b # about 32 min, free; start ./scripts/open_models.sh serve kev-0.8b first
+./experiments/database/p17_run.sh --rehearsal                     # optional: the whole run on simulated labels, about 8 min
+./experiments/database/p17_run.sh                                 # about 13 min with 14 processes; out/database/p17/report.txt
+.venv/bin/python experiments/database/p17_figures.py              # the three figures, into report/figures/
+.venv/bin/python experiments/database/p17_posthoc.py              # post hoc: phase 16's queries with kevdb.allocation's rule since phase 17, about 2 min
 ```
 
 The actual cost of running everything: Jev about $3.4 (plus $0.45 for phase 6, $0.03 for phase 7, $1.29 for phase 8,
-$1.31 for phase 9; phases 10–16 used no paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
+$1.31 for phase 9 and $0.62 for phase 17; phases 10–16 used no paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
 `report.txt` or similarly named text file per phase.
 
 ## Report

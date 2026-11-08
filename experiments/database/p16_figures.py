@@ -15,7 +15,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 import p16_data as D
+import p16_report as P
 import p16_run as R
+import p17_methods as M17
 from paths import HERE
 
 FIG = HERE / "report" / "figures"
@@ -80,7 +82,22 @@ def fig_propagation() -> None:
     save(fig, "p16_propagation")
 
 
-def fig_allocation(results: dict) -> None:
+def labels_needed(cells: dict) -> dict:
+    """Per primary query, the labels each design needs to reach the primary design's loss at the primary budget, as a multiple
+    of that budget. Beyond the largest budget run, phase 17's rule (the loss falls with the finite population), applied after
+    the run: the frozen rule's slope -1 could ask for more labels than there are rows (protocol/p16.txt)."""
+    out = {}
+    for q, _ in QUERIES:
+        pop = "D2" if q == "Q6" else "D1"
+        cv = P.curves(cells, "primary", pop, "jev", q)
+        budget = R.budgets_of("Q2" if q == "Q5" else q, pop)[1]
+        target = P.metric(cv["D" if q == "Q5" else "QP"][budget], q)
+        out[q] = {d: M17.labels_needed(sorted(by), [P.metric(by[b], q) for b in sorted(by)], target, R.SIZES[pop]) / budget
+                  for d, by in cv.items()}
+    return out
+
+
+def fig_allocation(rho: dict) -> None:
     """Labels each design needs to reach the query-aware design's loss at the primary budget, as a multiple of that budget."""
     rows = [(q, label) for q, label in QUERIES]
     designs = (("U", "uniform sample", GRAY, "o"), ("C", "model confidence", ORANGE, "o"),
@@ -90,18 +107,19 @@ def fig_allocation(results: dict) -> None:
     ax.axvline(1.0, color=SECONDARY, linewidth=1.0, zorder=1)
     ax.axvline(1.5, color=MUTED, linewidth=0.8, zorder=1)
     for yi, (q, _) in zip(y, rows):
-        values = [results["primary"][q]["rho"][d] for d, *_ in designs]
+        values = [rho[q][d] for d, *_ in designs]
         ax.plot([min(values + [1.0]), max(values)], [yi, yi], color=GRID, linewidth=1.0, zorder=1)
         for (d, label, colour, marker), v in zip(designs, values):
             ax.scatter(v, yi, s=34, color=colour, marker=marker, edgecolor="white", linewidth=0.8, zorder=3 if d == "G" else 2,
                        label=label if yi == y[0] else None)
-        g = results["primary"][q]["rho"]["G"]
+        g = rho[q]["G"]
         left = 1.3 <= g <= 1.5  # keep the label off the pass-mark line
         ax.text(g / 1.05 if left else g * 1.05, yi + 0.3, f"{g:.2f}×", fontsize=7.5, color=INK, ha="right" if left else "left")
     ax.set_xscale("log")
-    ticks = [1, 1.5, 2, 5, 10, 20, 40]
+    ticks = [1, 1.5, 2, 5, 10, 15]
     ax.set_xticks(ticks, [f"{t:g}×" for t in ticks])
-    ax.set_xlim(0.8, 45)
+    ax.minorticks_off()
+    ax.set_xlim(0.8, 20)
     ax.set_yticks(y, [label for _, label in rows])
     ax.set_ylim(-1.3, len(rows) - 0.5)
     ax.text(0.97, -1.0, "query-aware design", ha="right", va="center", color=SECONDARY, fontsize=7.5)
@@ -166,7 +184,7 @@ def main() -> None:
     results = json.loads((D.RESULTS / "results.json").read_text())
     FIG.mkdir(parents=True, exist_ok=True)
     fig_propagation()
-    fig_allocation(results)
+    fig_allocation(labels_needed(P.load()))
     fig_second_models(results)
     print("\n".join(str(p) for p in sorted(FIG.glob("p16_*.en.png"))))
 

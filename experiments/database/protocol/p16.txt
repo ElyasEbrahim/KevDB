@@ -250,3 +250,21 @@ control: QP = G; U 1.33x, C 1.10x.
   run's labels needed divided by QC's (post hoc arithmetic on the frozen run; QC met the coverage line on every primary query).
 - experiments/database/p16_demo.py: one draw of three queries in DuckDB through jev_noul replayed from phase 2's cache (a
   request outside the cache fails instead of being sent; 15,385 hits, none sent) and kevdb.allocation; out/database/p16/demo.txt.
+
+2026-11-08T05:02:59Z  Correction after phase 17 (post hoc), on the owner's word ("Alright, let's go with your suggestion!", in reply to the proposal to correct phase 16's multiples wherever they appear); no reading above changes.
+The labels-needed rule of "METRICS" extends the loss beyond the largest budget with slope -1 in log-log. That ignores the
+finite population: as the budget approaches N the loss of a design that samples without replacement falls faster, and
+reaches 0 when every row is labelled, so beyond the grid the rule overstates the labels needed and can ask for more
+labels than there are rows (per movie, uniform sampling "12.05x" of 2,000 labels = 24,100 labels, for 15,388 reviews).
+Phase 17's rule (protocol/p17.txt, "METRICS (A)") extends the loss with the factor (1/B - 1/N) instead and never exceeds
+N. Applied to this run's frozen cells (relative to QP, as the readings are), it changes only the multiples read beyond a
+query's grid: Q2 U 12.05 -> 5.23x, C 9.61 -> 4.83x; Q3a U 8.44 -> 7.38x, C 6.78 -> 6.22x; Q3b U 11.52 -> 9.26x, C 8.65 ->
+7.52x; Q4a U 9.56 -> 4.82x, C 7.23 -> 4.30x, abae 10.83 -> 5.04x; Q4b-2 U 18.99 -> 12.77x, C 18.18 -> 12.45x, G 14.02 ->
+10.57x; Q4b-2t U 30.00 -> 16.26x, C 25.90 -> 15.13x, G 20.84 -> 13.47x; Q5 U 12.37 -> 5.27x, C 11.45 -> 5.14x; and abae
+on Q4b-1, Q4b-2, Q4b-2t and Q6. Every primary and bias-aware reading stays as recorded: the multiples that decide them
+lie inside the grid, or (Q4b-2, Q4b-2t) far above the 1.5 line under both rules. The README, the summaries elsewhere and
+the allocation figure now state the corrected multiples ("4.3-7.4x" for uniform and confidence-based sampling on the
+per-group queries instead of "7-12x", "up to 13x" for heavy join reuse instead of "up to 21x");
+experiments/database/p16_figures.py (sha256 904359acf807e55cc313ecababb97ad0a4a156ca7517c0a1d29a3968e3d00e50) draws them
+with phase 17's rule. The computation: out/database/p17/posthoc/report.txt ("phase 16's reading ... with phase 17's
+rule"), from experiments/database/p17_posthoc.py.

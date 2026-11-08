@@ -1,0 +1,291 @@
+2026-11-01T10:26:36Z  written before any phase 17 model answer was collected and before any design was run on real labels. Status: the standard of phase 17, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes.
+
+Phase 17: real join reuse, and labelling until the requirement is met.
+
+The owner's instructions (2026-11-01): after phase 16, "So, how do you think this research should be taken forward?"; on the directions
+proposed, "Just go with whatever you think is best!"; on the plan protocol/p17_plan.md and its three decisions (direction: A main, B
+secondary, pooling across groups dropped; fetching about 20,000 arXiv abstracts with their OpenAlex citation counts; Jev's answers on the
+official API, roughly $0.3-1): "Approved, go ahead with all three!"
+
+QUESTIONS
+A (main) Real join reuse. A model labels entities (papers) and the query aggregates a fact table that refers to them (citations), so each
+  paper's label counts once per citation, with a heavy-tailed count. Does choosing the papers to label by their fan-out give reliable
+  answers with fewer labels than designs that ignore it? Are the model's errors related to how often a paper is reused?
+B (secondary) Labelling until the requirement is met. Per output (a group's share), rows are labelled one at a time and the output stops
+  as soon as its requirement (a 95% half-width, or a verdict at a threshold with a band of indifference) is met, with intervals that stay
+  valid at any stopping time. How many labels does it need against phase 16's best fixed-budget design for the same error?
+Prior work (p17_plan.md section 2, phase 16's check): pooling across groups (PAS, multi-task PPI, small area learning) and anytime-valid
+inference for one quantity (anytime-valid PPI, CELEUS, prediction-powered e-values) exist; none weights a record's labelling by the rows a
+join makes of it, and none stops per output of a GROUP BY or HAVING against human labels. B combines known pieces (a confidence sequence
+for sampling without replacement, a model's predictions as a control variate) at the engine level; it proposes no new interval.
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Phase 16's results on the movie reviews that part B reuses (p16.txt's execution record, README phase 16): among them, at 2,000 labels
+  D gets 0.84 movies wrong and G 1.11 on Q5; QP = G on Q2.
+- From the fetch check of 2026-11-01 (the first 100 arXiv papers of 2020-01-01/02 and a test fetch of 2020-01-01/02; no model was asked):
+  81% have a cs.* primary category; OpenAlex finds 98 of 100 by the arXiv DOI and has merged most preprints with their published
+  version, but keeps some apart (NeRF's arXiv record: 523 citations, its ECCV record most of the rest); against Semantic Scholar's
+  merged counts, OpenAlex's totals were 72% before adding the separate published records and 91% after (log correlation .84 and .95).
+  Among 80 cs papers, 15% had no citation in 2021-2025, the top 10% carried 68% of the citations, the top one 23%.
+- The counts of primary categories (manifest.json of the fetch).
+- A server test at 10:37Z printed Kev-0.8B's five probabilities for three papers of 2020-01-01 next to their primary category (cs.IR,
+  cs.CV, cs.LG; probabilities between .31 and .84, in a separate cache that the run does not use). Nothing else about the labels together
+  with a model's answer; no accuracy was computed.
+
+DATA
+A  experiments/database/p17_fetch.py (arXiv, Semantic Scholar, OpenAlex; data/p17/, checksums in data/p17/manifest.json).
+   Population P: papers whose primary category is cs.*, first submitted 2020-01-01 to 2020-05-31 (UTC, arXiv's <published>), found in
+   OpenAlex, not sharing an OpenAlex record with another paper, answered by both cheap models (requests that fail after retries are
+   reported; the comparisons are paired). Labels: y_it = 1 if paper i's primary category is t, for the topics
+   t = cs.CV, cs.CL, cs.LG, cs.RO, cs.CR (one human label, the authors' choice, answers all five).
+   Citations c_iy, y = 2021..2025: OpenAlex counts_by_year summed over the paper's records: the record found by its arXiv DOI (matched
+   to the paper by DOI, exact title or the arXiv links among its locations), plus a separate published record found by the published DOI
+   (the authors' own on arXiv; otherwise Semantic Scholar's, asked only for papers whose OpenAlex record is the bare preprint, within a
+   two-hour budget) if the two titles share at least two words and half of the shorter title's words. c_i = sum_y c_iy.
+   P+ = {i in P: c_i >= 1}. The variant "arXiv record only" (S2) leaves out the separate published records.
+   Cheap models: Jev (official API, jev-1.13.0) and Kev-0.8B (local, scripts/open_models.sh serve kev-0.8b), experiments/database/
+   p17_collect.py. One request per paper; state {"title", "abstract"} (never the categories); five yes/no questions in one request (the
+   packed form of jev_nouls), verbatim:
+   q0 cs.CV  "Is cs.CV (Computer Vision and Pattern Recognition: image processing, computer vision, pattern recognition and scene
+             understanding) the primary arXiv category of this paper, the one category its authors chose first?"
+   q1 cs.CL  "Is cs.CL (Computation and Language: natural language processing and computational linguistics) the primary arXiv category
+             of this paper, the one category its authors chose first?"
+   q2 cs.LG  "Is cs.LG (Machine Learning: all aspects of machine learning research, and also applications of machine learning methods)
+             the primary arXiv category of this paper, the one category its authors chose first?"
+   q3 cs.RO  "Is cs.RO (Robotics) the primary arXiv category of this paper, the one category its authors chose first?"
+   q4 cs.CR  "Is cs.CR (Cryptography and Security: all areas of cryptography and computer security) the primary arXiv category of this
+             paper, the one category its authors chose first?"
+   p_it = P(yes). Jev's spending is capped at $1.00 by the script (the owner approved roughly $0.3-1).
+   Folds: f_i = parity of the first hex digit of sha256("p17|arxiv|<arXiv id>"). Score bins of p as phase 16.
+B  Phase 16's D1 (15,388 movie reviews, Jev's P(positive), human labels), loaded with p16_data.d1() unchanged.
+
+QUERIES (A; influence a_ik of paper i on output k; h = target 95% half-width)
+A1  citation-weighted share of each topic (5 outputs): theta_t = sum_{P+} c_i y_it / sum_{P+} c_i; a_it = c_i / sum c; h = .01.
+A2  per citing year and topic (25 outputs): theta_yt = sum_{P+} c_iy y_it / sum_{P+} c_iy; a = c_iy / sum_j c_jy (a paper feeds every
+    year it was cited in); h = .01.
+A3  unweighted share of each topic over P (5 outputs); a = 1/|P|; h = .01. The control: every paper has the same influence, so QU = U
+    and QC = C by construction; identical results check the code.
+Budgets (papers labelled; one label answers all five topics): 100, 200, 500, 1,000, 2,000, 4,000, 8,000, 16,000; B* = 1,000 (the two
+largest so that labels needed is read on the grid; settled in the rehearsal).
+
+DESIGNS (A) as p16.txt "DESIGNS", with each output on its own label column (the topic of the output); single-stage designs per fold with
+target B N_j/N. Mixture: phase 16's pi <- .8 pi + .2 T/n, except that rows the water-filling caps at 1 keep pi = 1 (labelled with
+certainty) and the uniform fifth is spread over the other rows, pi <- .8 pi + .2 (T - n_capped)/(n - n_capped) (settled in the rehearsal,
+see the block below; where nothing is capped it is phase 16's mixture); the same for stage 2 of G.
+U    pi = B/N.
+C    u_i = sqrt(sum_t p_it (1 - p_it)).
+G    two-stage as phase 16's G (stage 1 .3 B/N; per fold, calibration and cell residuals from the other fold's stage 1; s2 shrunk with
+     kappa = 10 towards the score bin), with the group-key-only influence aG and h = .01: A1 aG = 1/|P+|; A2 aG_ik = 1[c_iy(k) >= 1]/n_y(k),
+     n_y the papers of P+ cited in year y; A3 aG = 1/|P|. u_i = sqrt(sum_k aG_ik^2 s2_i,t(k) / h^2). Cells: score bin x group key; group
+     key none on A1 and A3, on A2 the set of years in which the paper is cited.
+QU   fan-out only: u_i = sqrt(sum_k a_ik^2 / h_k^2) (on A1 proportional to c_i: sampling proportional to size).
+QC   (primary; the design of kevdb.allocation, with the mixture above) u_i = sqrt(sum_k a_ik^2 p_i,t(k) (1 - p_i,t(k)) / h_k^2).
+Designs without the fan-out: U, C, G. With it: QU, QC.
+
+ESTIMATOR, INTERVALS, REPLICATIONS (A): phase 16's common estimator (cross-fitted linear calibration per topic; single-stage: the other
+fold's labelled rows with weights 1/pi; G: its stage-1 rows), Student's t intervals with phase 16's df rule (V_k = 0 gives the point only
+if every row of the support is labelled), 2,000 replications, computed with p16_methods. Random numbers: U1, U2 from numpy
+Generator(PCG64(SeedSequence([20261101, d, r]))), d = 1 for P+ (A1, A2), d = 2 for P (A3); the same draws for both cheap models and both
+citation tables (paired comparisons).
+
+METRICS (A) as phase 16: per output bias, RMSE, coverage of the 95% interval, mean half-width; loss of a replication = mean over outputs of
+(error_k/h_k)^2; labels needed rho_X = the budget at which X's mean loss equals QC's at B* divided by B*: log loss linear in log budget on
+the grid, slope -1 below it, and beyond the largest budget the loss extended with the finite-population factor (1/B - 1/N), so that it
+never exceeds N (settled in the rehearsal: phase 16's slope -1 there gave budgets above N). Coverage line: at B*, mean coverage over
+outputs >= .93 and its 10th percentile >= .90.
+
+READINGS (A)
+Primary, on A1 and A2 separately (P = QC; prior designs U, C, G): "pays off" if QC meets the coverage line and every prior design that
+meets it has rho >= 1.5; "gain in validity" if QC meets it and no prior design does; otherwise "does not pay off" ("not reliable" if QC
+misses the coverage line). Reported beside it: QU's rho (the fan-out alone), and A3 as the check (QC = C, QU = U).
+Errors against reuse (descriptive, with one test per cheap model): a paper is wrong on topic t if (p_it >= .5) != y_it. Error rates per
+topic and for "any topic wrong" by citation stratum (c_i = 0, 1-4, 5-19, 20-99, >= 100) on P. Test: statistic d = sum_P c_i e_i / sum_P
+c_i - mean_P e_i, e_i = any topic wrong; p-value from 1,000 permutations of c over the papers of P (numpy default_rng(20261101));
+"related to reuse" if p < .01. Propagation: the model-only answers (mean probability; yes/no at .5) of A1, A2 and A3 against the truth;
+on A1 the error split into the part of the 1% most-cited papers of P+ and the rest.
+
+SECONDARY (A; readings without a verdict line)
+S1  Kev-0.8B as the cheap model: A1, A2, A3 with every design; the primary reading applied and reported.
+S2  the citation table "arXiv record only": A1, A2 with every design (Jev); the primary reading applied and reported.
+
+PART B (D1, Jev as the cheap model)
+Outputs: B1 per movie (172), h = .10; B2 per movie, the 60% verdict with phase 16's band (a movie is wrong if its true share >= .65 and
+the verdict is "< 60%", or its true share < .55 and the verdict is ">= 60%"); B3 per publication (1,492), h = .10.
+SEQ (the sequential design): within each output of n rows, rows are labelled one at a time in increasing U1, U1 from SeedSequence
+([20261101, 3, r]) (a uniformly random order without replacement). With X_i = (y_i - p_i + 1)/2 in [0, 1] (p the raw Jev probability)
+and mu = the mean of X over the output's n rows, theta_k = mean(p) + 2 mu - 1. After t labels, the 95% confidence sequence for mu is
+the predictable plug-in empirical-Bernstein confidence sequence for sampling without replacement (Waudby-Smith and Ramdas, 2020):
+  centre_t = A_t / D_t, half_t = (log(2/.05) + sum_{i<=t} v_i psi(lambda_i)) / D_t,
+  A_t = sum_{i<=t} lambda_i (X_i + S_{i-1}/(n - i + 1)), D_t = sum_{i<=t} lambda_i n/(n - i + 1), S_i = X_1 + ... + X_i,
+  v_i = 4 (X_i - m_{i-1})^2, psi(l) = (-log(1 - l) - l)/4, m_i = (1/2 + S_i)/(i + 1), s2_i = (1/4 + sum_{j<=i} (X_j - m_j)^2)/(i + 1),
+  lambda_i = min(1/2, sqrt(2 log(2/.05) / (s2_{i-1} i log(1 + i)))), m_0 = 1/2, s2_0 = 1/4;
+  mapped to theta, intersected over time (running maximum of the lower ends, minimum of the upper ends) and with the bounds the unlabelled
+  rows allow (each 0 or 1); at t = n the exact share replaces it. An output stops at the first t at which: B1, B3 its half-width <= h;
+  B2 its lower end >= .55 (verdict ">= 60%") or its upper end < .65 (verdict "< 60%"), the midpoint against .60 deciding when both
+  hold; or t = n (exact). An empty intersection (the sequence has missed) never counts as meeting the requirement.
+SEQ0 the same with X_i = y_i (no model; theta_k = mu).
+Fixed designs (the comparator): phase 16's U, C, QP, G (and D on B2) with phase 16's code, random numbers and readings, on Q2 (B1, B2) at
+500, 1,000, 2,000, 4,000, 8,000, 12,000 labels and on Q2b (B3) at 2,000, 4,000, 8,000, 12,000; the cells at phase 16's budgets reproduce
+its results exactly.
+Metrics: labels used (total over outputs, mean over 2,000 replications); coverage at stopping (mean and 10th percentile over outputs);
+B1, B3: loss = mean over outputs of ((midpoint at stopping - theta_k)/h)^2; B2: wrong movies. Labels needed by the fixed design X: the
+budget at which X's mean loss (B2: mean wrong movies + .1) equals SEQ's, by the rule of part A (N = 15,388); rho_X = that budget / SEQ's
+labels.
+Reading, per query: SEQ "pays off" if it meets the coverage line (with its intervals at stopping) and rho >= 1.5 against every fixed
+design that meets the line at phase 16's primary budget (2,000 on Q2, 4,000 on Q2b) (B2: against the best of QP, G and D among them);
+otherwise "does not pay off". SEQ0 against SEQ: reported (the value of the model in the sequential design).
+
+EXPECTATIONS (written now, so that they can be wrong)
+A1 and A2: QC pays off (citations are heavy-tailed: phase 16's semi-synthetic fan-out needed 1.7-21x more labels without it); most of the
+gain comes from the fan-out alone (QU close to QC). A3: identical by construction. The model's errors differ by citation stratum, but
+neither direction is predicted. S1: the same verdicts with Kev-0.8B, at higher loss. S2: the same verdicts. B2: SEQ pays off (most movies
+are far from 60%). B1 and B3: SEQ does not pay off (anytime-valid intervals are wider than fixed-budget ones, and many publications have
+only a few reviews, so they are labelled completely either way). SEQ0 needs more labels than SEQ.
+
+RULES
+Human labels (the authors' primary category; the critics' fresh/rotten) are the truth; no model's answer replaces them. A design may use
+the structured columns (citations per year, the group keys), the cheap model's answers and the labels it has drawn, nothing else. No
+accuracy or other comparison of a model's answers with the labels is computed before the freeze; the rehearsal runs on labels simulated
+from the answers (p17_data.simulate). Jev only through the official API. Scripts: experiments/database/p17_fetch.py, p17_collect.py,
+p17_data.py, p17_methods.py, p17_run.py, p17_report.py, p17_run.sh, tests/test_p17.py; phase 16's p16_data.py, p16_methods.py,
+p16_run.py and p16_report.py are imported unchanged. Outputs in out/database/p17 (rehearsal in out/database/p17_rehearsal). Bugs found after the freeze are
+fixed, recorded below as deviations, and every affected cell is run again; analyses added after seeing results are labelled post hoc.
+Timestamps come from date. The run is detached from the session; no shell script is edited while it runs.
+
+2026-11-01T12:15:39Z  Before the run: the data, what the rehearsal settled, the rehearsal with a failure drill, and the checksums of every script and input. Written before any phase 17 design, estimate, interval or accuracy was computed on real labels. With this block the standard is frozen: nothing above it changes.
+
+The data (nothing in them was read together with a label, apart from the three papers disclosed above):
+- Fetch (p17_fetch.py, every response stored and reused across restarts; data/p17/manifest.json): arXiv 10:17-10:32Z, 154 days,
+  24,719 papers in the window (each month's days add up to the API's month total), 20,158 with a cs.* primary category, 3,936 of them
+  with the authors' published DOI. OpenAlex and Semantic Scholar 10:42-11:56Z: OpenAlex records for 20,066 papers (20,028 through the
+  arXiv DOI, 7,847 of the records matched to their paper by title and 47 by locations; 1,621 papers with a separate published record, 38
+  found only through it; 138 published records rejected by the title check; 8 papers share a record and are left out); Semantic Scholar
+  asked for 8,396 papers, all reached (112 refusals in the last run). 68.5 MB received in 686 stored responses (arXiv 54.2, OpenAlex
+  12.6, Semantic Scholar 1.7), against "about 30 MB" in the plan (arXiv's feed is not compressed); 53 MB on disk.
+  Changes to p17_fetch.py while fetching (none reads a label or an answer): Semantic Scholar refused 500-id requests and then answered
+  about one 100-id request a minute without a key, so it is asked only for papers whose OpenAlex record is the bare preprint and whose
+  authors gave no DOI, within a two-hour budget, and the OpenAlex records are matched to their papers by DOI, title or locations (instead
+  of fetching every record's locations); the title check compares with the shorter title (OpenAlex keeps "Inf-VAE" as the title of
+  2001.00132, whose DOI the authors gave).
+- Collection (p17_collect.py, every cs.* paper of the list, a superset of P, so that the local model could start before the citations
+  were in; the list it read is identical to the final papers.jsonl): Jev on the official API 10:44:05-10:50:14Z, 20,158 requests, 0
+  without an answer, 14,710,008 input tokens, $0.617, plus $0.0006 for a 20-paper probe of the token count at 10:43Z (phase 17's whole
+  spend: $0.618); Kev-0.8B locally 10:44:05-11:15:34Z, 20,158 requests, 0 without an answer, free; its server was stopped afterwards.
+- Population: P 20,058 papers, P+ 17,797, 874,122 citations in 2021-2025; the 1% most-cited papers carry 28% of them, the top tenth 67%.
+
+Settled on simulated labels only, before this block (the text above already says it):
+- The mixture. With phase 16's .8/.2 mixture no paper is ever certain (pi <= .8 + .2 B/N), and on simulated labels QC covered A1 at
+  .920 (10th percentile .890) and A2 at .926 (.884) at B* (interim citations without the published records, 1,000 replications); with
+  the capped rows labelled with certainty (111 and 104 papers) .942 (.929) and .946 (.936), and QC's loss on A1 fell from .596 to .342.
+- Labels needed. Phase 16's slope -1 beyond the grid gave budgets above N (U on A1: 43.6 x B* = 43,600 labels for 17,175 papers); the
+  grid now runs to 16,000 and beyond it the loss is extended with the finite-population factor.
+- Found with the offline tests: an empty intersection of the confidence sequence never counts as met, and at t = n the exact share
+  replaces the interval.
+
+Rehearsal (P17_REHEARSAL=1: the topics drawn by p17_data.simulate from Jev's answers, with a planted lean of cited papers towards cs.LG;
+the movie labels by p16_data.simulate; final data; out/database/p17_rehearsal): 372 cells x 2,000 replications. Failure drill: the
+process group was stopped at 12:02:31Z after 61 cells; no partial file was left and all 61 summaries were complete; the restart at
+12:02:44Z skipped them and ran the other 311 in 461 s; the analysis then ran without error. Checks on the simulated labels (they say
+nothing about the real results): on A3, QC = C and QU = U for both cheap models; the fixed designs at phase 16's budgets reproduce phase
+16's rehearsal cells (20 of 20); QC's coverage mean / 10th percentile at B*: A1 .948 / .940, A2 .947 / .938; the planted dependence of
+errors on citations is found (p = .001 for both models).
+
+Formal run: ./experiments/database/p17_run.sh, detached from the session, outputs in out/database/p17 (about 9 minutes).
+
+Scripts and inputs (sha256), frozen with this block
+1a371e63d6d15d0af50654e5c273ac3852e3ab9349c6dbb445c21e9acd72d9ee  experiments/database/p17_fetch.py
+762c36bce5b9e535225de245cc324102be7e8b705a6ad3d9196d94f62d76ef98  experiments/database/p17_collect.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+bbd31b729654cfb948d743258be8ecb17d59d036cefea4f2311e8cc0dd0f721c  experiments/database/p17_run.sh
+e4c5706cff651d9b745bb07068360c786bca1038ae857cdb0fb273a71dc0cb14  tests/test_p17.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+8255ea8f6123357a2a9844fa474efc8541a3df1ffbb6401ccd756b0cac7691aa  experiments/database/data/p17/papers.jsonl
+abd604536152f87a8be5a78a25199e3229dd87e8207d80847b06a1c245097613  experiments/database/data/p17/citations.jsonl
+772e235d865431d4a8c1d474f33ab7189c3c56fba1d4f32d026f33962d70d73d  experiments/database/data/p17/manifest.json
+7bb649262b419183dbf2837d5225c1df95b15dcf25b9fd3091d6311bd7bc2dd3  out/database/p17/answers.jev.jsonl
+d1b683f204079e3628df8b32ffe29254879838a98140aa67f984e58dc842681a  out/database/p17/answers.kev-0.8b.jsonl
+1cd351340cea641e58597d640c06d7018619580ca225fb59cee3d6b51f4f0d08  experiments/database/data/sembench/files/movie/data/sf_16000/Reviews.csv
+8382efffdaffc883bf535e935be2f5cf75bcf4a1eaf77131bcda261af4aa304e  experiments/database/data/sembench/files/movie/data/sf_16000/Movies.csv
+15d26d5c61f8656424d1bed16183c41c61113c200b711a82433ed7b6fcc02d96  out/database/p2/jev.positive.jsonl
+29e59d3c846eed2437e701334d0706a34a3733cf6db4f37403b7fb1d8f24342f  out/database/p2/luna.low.positive.jsonl
+18d0f5353420609b50c3999400bd4eb8d7ea3cd55e1c5f33bc50f082d06fcde0  out/database/p2/v41flash.off.positive.jsonl
+d22e6142d1aba97e5566ccd6a19013252e68cf28b37e853d57de2e7657f09446  out/database/p2/v4pro.off.positive.jsonl
+b7cc720658d9bac26db7d4ff8caf9bdae73f5e0bf2ed7f2e8fed204f2b5c65d8  out/database/p2/qwen38flash.off.positive.jsonl
+3ae9925dfaade4ebc16561c4f751d23588600febe9109876beea209e777eb744  out/database/p5/movie.opus.jsonl
+c74f2eb7047ae2334ec2a15971c9b87363d5d84546463c40c4471fe9ced946fd  out/database/p6/movie.kev-4b.jsonl
+352520427c702ae87a5fa334f27e0792b00dcf7e5d91b2bf27087bce7641df26  out/database/p6/movie.kev-9b.jsonl
+
+2026-11-01T12:30:41Z  Execution record.
+Formal run: 2026-11-01 12:16:30-12:29:13Z, ./experiments/database/p17_run.sh detached, 372 of 372 cells x 2,000 replications, 0 errors,
+762 s of cells plus the analysis; results in out/database/p17 (report.txt, results.json, cells/). No model was called; phase 17's whole
+spend is the collection's $0.618.
+Primary readings, as the standard defines them:
+- A1 (citation-weighted topic shares, Jev): pays off. QC meets the coverage line (.945, 10th percentile .940). For QC's loss at 1,000
+  labels, U needs 11.7x and C 10.1x its labels; G (8.9x) misses the line (.923 / .884).
+- A2 (per citing year and topic): gain in validity. QC meets the line (.944 / .939); U, C and G miss it (10th percentiles .879, .879,
+  .850). For QC's loss they would need 11.2x, 9.8x and 8.6x its labels.
+- The fan-out alone: QU needs 1.05x QC's labels on A1 and on A2. A3, the check: QC = C and QU = U, identical, for both cheap models.
+- Errors against reuse: related to reuse for both cheap models. Jev: any topic wrong for 23.8% of the papers never cited in 2021-2025 and
+  36.9% of those cited 100 times or more, nearly all of it cs.LG (wrong on cs.LG 14.5% -> 26.1%); d = +.058, p = .002. Kev-0.8B:
+  72.6% -> 91.7%, d = +.085, p = .001.
+- Propagation: Jev alone puts cs.LG's share of the citations 23.7 points too high (probabilities; yes/no 20.9) and its share of the
+  papers 16.1 points too high; the 1% most-cited papers carry 27% of the citations and 6.8 of the 23.7 points.
+Secondary: S1 (Kev-0.8B): A1 and A2 gain in validity (QC .947 / .943 and .947 / .937; U's 10th percentile on A1 .8995, C's and G's
+lower; for QC's loss U, C and G need 8.8-12.1x). S2 (the arXiv record only): A1 pays off (G 8.9x, C 9.0x, U 11.4x), A2 gain in validity.
+Part B: the fixed designs reproduce phase 16's cells at its budgets (20 of 20).
+- B1 (per movie, +-.10): does not pay off. SEQ labels 7,120 rows (coverage at stopping 1.000); QP and G reach its loss with 0.15x its
+  labels.
+- B2 (the 60% verdict): pays off. SEQ labels 4,471 rows and gets no movie wrong in 2,000 replications; QP, G and D need 2.97x for the
+  same (beyond their largest budget, 12,000, where they still get 0.08 movies wrong).
+- B3 (per publication, +-.10): does not pay off. SEQ labels 12,854 rows (84% of the reviews); QP and G 0.63x.
+- SEQ0 (no model) needs fewer labels than SEQ on all three (6,215, 3,527, 12,698), against the expectation.
+Expectations that held: A1 pays off; the fan-out alone carries nearly all the gain; the errors differ by citation stratum; S2's verdicts
+equal A's; B2 pays off, B1 and B3 do not. Not as expected: A2 and S1 read "gain in validity" (the designs without the fan-out miss the
+coverage line) rather than "pays off"; SEQ0 beats SEQ.
+
+2026-11-04T11:47:04Z  Added after the run, on the owner's word ("Just go with your suggestion!", in reply to the proposal to write the README section with figures); none of it changes a reading above.
+- experiments/database/p17_figures.py (sha256 012eaa2c0216238d7871c11ec16f005c1bb86081261adf79134efc176055828f): the three
+  figures of the README section, drawn from out/database/p17/results.json, one cell summary and the papers' citation
+  counts (report/figures/p17_{reuse,errors,sequential}.en.png and .pdf).
+- The README section of phase 17 (experiments/database/README.md) and the entries in README.md, README.zh-CN.md,
+  CHANGELOG.md, experiments/README.md, docs/overview.md, docs/allocation.md and protocol/README.md.
+- Post hoc, arithmetic on the frozen run or on the design (no label read beyond the run): the typical error of QC per
+  topic on A1 at 1,000 labels (RMSE 0.28-0.81 points; U up to 5.71), from the cells; U's labels needed on A1 as a number
+  of papers (11.67 x 1,000, about 11,700 of the 17,797 papers of P+); the papers QC labels with certainty at 1,000 labels
+  (A1: 107, carrying 21.7% of the citations; A2: 94, 20.4%), from the inclusion probabilities, which use no label; the
+  fixed designs' labels in the part B figure (rho x SEQ's labels); and a likely reason, not tested, why SEQ0 beats SEQ:
+  the control variate doubles the range of the variable the confidence sequence works on, and with few rows per output
+  its range term dominates.
+
+2026-11-07T13:12:23Z  Added after the run, on the owner's word ("Moving forward with the project based on your suggestions!", in reply to the proposal to make kevdb.allocation label capped rows for certain); none of it changes a reading above.
+- src/kevdb/allocation.py (sha256 e2bd74d953af683106d61059f2bcae6811c4d8ba8b388156ab40aed1b37ddceb): the mixture of this
+  standard's DESIGNS block, as allocation.mixture: rows the water-filling caps keep pi = 1 and the uniform fifth goes to
+  the others. tests/test_allocation.py (sha256 4af0fe7079b6097c74429ce5dcbcb65a15e880411e737eea73df5c69dcfdbff3) checks
+  that the module reproduces this phase's QC exactly (p17_methods.static_pi and draw, heavy-tailed weights with capped
+  rows: inclusion probabilities, chosen rows, estimates and intervals over 20 draws), and phase 16's QC where nothing is
+  capped (40 labels instead of 60 on the same synthetic table, which capped 7 rows).
+- Post hoc, experiments/database/p17_posthoc.py (sha256 511ed0808d58956a649163a269489d1b6cdecba3852d7e99df2b7f19ea22873c),
+  run 2026-11-07 13:09-13:11Z with one process (the sandbox refused the process pool), 42 cells x 2,000 draws:
+  phase 16's code, data and random numbers with only the mixture replaced by allocation.mixture, for QC at every budget
+  of Q1, Q2, Q3a, Q3b, Q4a, Q4b-1, Q4b-2, Q4b-2t and Q6; every other design from phase 16's frozen cells; labels needed
+  with this standard's rule. Results: out/database/p17/posthoc/report.txt. Where nothing is capped (Q1, Q3a, Q4b-1, Q6)
+  QC's loss equals phase 16's to the digit. At the primary budget the rule labels 442 rows for certain on Q2, 20 on Q3b,
+  182 on Q4a, 63 on Q4b-2 and 82 on Q4b-2t; it meets the coverage line on all nine queries, and phase 16's QC needs
+  1.06-1.53x its labels where rows are capped (Q2 1.53x). Labels other designs need relative to it: Q2 U 5.86x, C 5.53x;
+  Q4a U 5.14x, C 4.64x; Q3b U 9.69x, C 7.90x; Q4b U 2.08-17.99x, C 1.71-16.89x; Q1 U 1.21x, C 1.00x; Q6 U 1.01x, C
+  1.01x. Against phase 16's pilot design QP it needs 0.79-1.10x the labels. These numbers replace phase 16's in
+  docs/allocation.md and the module's docstring.
+- Found while doing so: phase 16's labels-needed rule (slope -1 beyond the largest budget) ignores the finite population,
+  and its multiples beyond the grid can exceed the number of rows. Applied to phase 16's frozen cells, this standard's
+  rule gives (relative to QP, as phase 16 read them): Q2 U 12.05 -> 5.23x, C 9.61 -> 4.83x; Q3a U 8.44 -> 7.38x, C 6.78
+  -> 6.22x; Q4a U 9.56 -> 4.82x, C 7.23 -> 4.30x; Q3b U 11.52 -> 9.26x; Q4b-2 G 14.02 -> 10.57x; Q4b-2t G 20.84 -> 13.47x;
+  Q5 U 12.37 -> 5.27x. No primary reading of phase 16 changes: the multiples that decide a verdict lie inside the grid,
+  or (Q4b-2, Q4b-2t) far above the 1.5 line under both rules.
+  Phase 16's README and summaries still state the larger multiples; correcting them waits for the owner's word.

@@ -53,25 +53,32 @@ through a join, weighted by box office) on Jev's cached answers.
 ## How it picks rows, and what that saves
 
 A row's chance of being labelled is proportional to its influence on the outputs (its weight over its group's total,
-summed over the groups it counts in) times the model's uncertainty `sqrt(p(1 - p))`. A fifth of the budget is spread
-uniformly, so that no row's chance is negligible where the model is confidently wrong. Small groups are therefore
-labelled far more densely than large ones, and rows a join repeats many times are labelled more often.
+summed over the groups it counts in) times the model's uncertainty `sqrt(p(1 - p))`. A row whose chance would reach one
+this way is labelled for certain, and a fifth of the rest of the budget is spread uniformly over the other rows, so that
+no row's chance is negligible where the model is confidently wrong. Small groups are therefore labelled far more densely
+than large ones, and rows a join repeats many times are labelled more often, the heaviest for certain.
 
-Measured in [phase 16](../experiments/database/README.md#phase-16-can-the-query-decide-which-rows-get-the-expensive-answer)
-on 15,388 movie reviews and 3,949 restaurant sentences: the labels other designs need for the same error as this one,
-whose 95% intervals covered the truth as required on every query.
+The labels other designs need for the same error as this one, whose 95% intervals covered the truth as required on every
+query. Movie reviews and restaurant sentences: [phase 16](../experiments/database/README.md#phase-16-can-the-query-decide-which-rows-get-the-expensive-answer)'s
+data and draws, re-measured with this rule after [phase 17](../experiments/database/README.md#phase-17-should-the-records-a-join-reuses-most-get-the-labels-and-when-can-labelling-stop)
+([p17_posthoc.py](../experiments/database/p17_posthoc.py), post hoc); arXiv papers: phase 17, whose design is this one.
+A design never needs more labels than there are rows; phase 16's frozen rule, which extrapolated past the table's size,
+gave larger multiples.
 
 | Query | Uniform sampling | The model's confidence alone |
 | --- | --- | --- |
-| Share per movie (172 groups of 4–503 reviews) | 11.8× | 9.4× |
-| Share per genre, through a join | 8.7× | 6.6× |
-| Box-office-weighted mean of the movie shares | 11.5× | 8.6× |
-| A join repeating reviews with a heavy-tailed count (simulated repetitions) | 2.1–29× | 1.7–25× |
+| Share per movie (172 groups of 4–503 reviews) | 5.9× | 5.5× |
+| Share per genre, through a join | 5.1× | 4.6× |
+| Box-office-weighted mean of the movie shares | 9.7× | 7.9× |
+| A join repeating reviews with a heavy-tailed count (simulated repetitions) | 2.1–18× | 1.7–17× |
+| Citation-weighted topic shares of 17,797 cited arXiv papers (a real join) | 11.7× | 10.1× |
 | The overall share of positive reviews | 1.2× | 1.0× |
 | 21 restaurant predicates over the same sentences, many rare | 1.0× | 1.0× |
 
-Spending 30% of the budget first on a human pilot to find the model's errors did not help (this design needs
-0.95–1.10× the labels of that one), so there is no pilot stage.
+Labelling the capped rows for certain also lowers the error: with the uniform fifth on every row, as before phase 17,
+the design needs 1.06–1.53× these labels where rows are capped (1.53× per movie), and nothing changes where none is.
+Spending 30% of the budget first on a human pilot to find the model's errors did not help: this design needs
+0.79–1.10× the labels of phase 16's pilot design, so there is no pilot stage.
 
 ## Limits
 
