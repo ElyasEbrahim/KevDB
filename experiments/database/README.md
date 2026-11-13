@@ -1,4 +1,4 @@
-# Decision models inside DuckDB (phases 0–17)
+# Decision models inside DuckDB (phases 0–19)
 
 This folder holds the experiments behind `kevdb`'s SQL functions (`src/kevdb/`): decision models executed as DuckDB
 functions for semantic predicates, and their probabilities used as "semantic statistics" by the database.
@@ -6,9 +6,12 @@ functions for semantic predicates, and their probabilities used as "semantic sta
 Phases 0–5 use the hosted Jev API (TypeSafe AI's decision model, which answers yes/no, multiple-choice and score
 questions with probabilities) and generative LLMs. From phase 6 on the subject is the open, Jev-compatible models that
 run on a laptop. Phases 0–5 ran on 2026-10-07, phase 6 on 2026-10-11, phase 7 on 2026-10-12/13, phases 8 and 9 on
-2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31 and
-phase 17 on 2026-11-01 (phase 15 is a plan on hold, not in this repository). Phase 16 asks which rows of a query deserve the expensive
-answer and replays the answers collected in phases 2–6; phase 17 asks the same on a real join, arXiv papers and their citations.
+2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31,
+phase 17 on 2026-11-01 and phases 18 and 19 on 2026-11-13 (phase 15 is a plan on hold, not in this repository). Phase 16 asks
+which rows of a query deserve the expensive answer and replays the answers collected in phases 2–6; phase 17 asks the same on a
+real join, arXiv papers and their citations; phase 18 tries another kind of confidence sequence for labelling until a requirement
+is met and measures the Monte Carlo error of phases 16–17; phase 19 repeats phase 17 on a second join, product reviews and
+their helpful votes.
 Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
@@ -16,7 +19,7 @@ was collected. Results added after seeing the data are marked as post hoc.
 
 ## Summary
 
-**Spending labels by the query (phases 16–17)**
+**Spending labels by the query (phases 16–19)**
 
 - **Row accuracy says little about the final answer.** With 91% of the movie reviews right, Jev's share of positive
   reviews is 5.9 points low, a quarter of the movies are off by more than 10 points, and the bias differs by movie,
@@ -29,13 +32,22 @@ was collected. Results added after seeing the data are marked as post hoc.
   wrong; used as the reference, their 95% intervals almost never cover the human truth (phase 16).
 - **On a real join, label the records the join counts most.** For the citation-weighted topic shares of 20,058 arXiv
   papers, choosing papers by their citations needs 8.6–12× fewer labels than designs that ignore them, which per citing
-  year also miss the coverage line. The citation count alone does almost all of it (phase 17).
-- **The model is wrong more often where the answer is most sensitive.** Jev gets a topic wrong on 24% of the uncited
-  papers and on 37% of those cited 100 times or more; counted alone, its answers give machine learning 39% of the
-  citations instead of 18% (phase 17).
+  year also miss the coverage line; the citation count alone does almost all of it (phase 17). On a second join, 20,000
+  product reviews weighted by their helpful votes, the designs that ignore the votes miss the coverage line on both
+  queries and would need 6.7–10.5× the labels; there the vote count alone gets within 1.2–1.4×, and the model's
+  uncertainty does the rest (phase 19).
+- **Whether the model errs more on the most-reused records depends on the data.** Jev gets a topic wrong on 24% of the
+  uncited papers and on 37% of those cited 100 times or more; counted alone, its answers give machine learning 39% of the
+  citations instead of 18% (phase 17). On the reviews its errors do not change with the votes (about 5% throughout,
+  p = .64), yet its counted shares are still 0.8–4.3 points low (phase 19).
 - **Labelling each group until its requirement is met pays off for a verdict, not for an estimate.** Deciding which
-  movies are at least 60% positive takes a third of the labels of the best fixed budget; a ±10-point share per movie or
-  per publication takes more (phase 17).
+  movies are at least 60% positive takes a third of the labels of the best fixed budget with phase 17's confidence
+  sequence, and a fifth with a betting confidence sequence, which needs 6–21% fewer labels; Jev's probabilities save
+  another 12% on per-movie shares. A ±10-point share per movie or per publication still takes more labels than a fixed
+  budget (phases 17–18).
+- **These readings are not simulation noise.** Resampled within their own Monte Carlo error, every verdict of phases
+  16, 17 and 19 holds in at least 96% of the resamples except one, which moves between "gain in validity" and "pays off",
+  both in favour of the query-aware design (phases 18–19).
 
 **Open models (phases 6–14)**
 
@@ -1294,6 +1306,139 @@ Cost: Jev $0.62 for the five answers on 20,158 papers (official API); Kev-0.8B 3
 OpenAlex and Semantic Scholar without a key, 69 MB in about 1.5 hours. Machine time of the run: 13 minutes for 372
 settings × 2,000 draws.
 
+### Phase 18: can the model help label until the requirement is met, and how settled are phases 16–17?
+
+Phase 17 labelled each movie or publication until its requirement was met, with an empirical-Bernstein confidence
+sequence, and Jev's probabilities made it need more labels, not fewer. This phase tries confidence sequences built by
+betting, which adapt to the variance: with the labels only, with Jev's probabilities, and with both. A second, post-hoc
+part measures how much of each reading of phases 16 and 17 could be Monte Carlo noise of their 2,000 draws. Criteria:
+[protocol/p18.txt](protocol/p18.txt), frozen before the betting designs were run on real labels.
+
+**Setup.** Phase 17's three requirements on phase 16's 15,388 movie reviews: per movie, the share of positive reviews
+within ±10 points; per movie, fresh or not at 60%; per publication, the share within ±10 points. The reviews of each
+output are labelled in the same random orders as in phase 17, so every design sees the same draws. Three betting
+confidence sequences for sampling without replacement (Waudby-Smith and Ramdas), valid whenever the labelling stops: on
+the labels only; on the labels minus Jev's probabilities, whose total over the output is known; and both together at
+half the error rate each, a share being ruled out when either rules it out. The model helps if the combined sequence
+meets the coverage line and needs at most 1/1.1 of the labels-only sequence's labels. For the Monte Carlo error, every
+frozen summary of phases 16 and 17 is resampled 2,000 times within its own standard error and every verdict is
+recomputed.
+
+**Result: betting needs 6–21% fewer labels than phase 17's sequences, and Jev's probabilities save another 12% on the
+per-movie shares, not on the verdict or per publication. Labelling until met now reaches the 60% verdict with a fifth of
+a fixed budget's labels. The readings of phases 16–17 are not Monte Carlo noise.**
+
+![Reviews labelled until the requirement is met: phase 17's sequence, betting, and fixed budgets](report/figures/p18_sequential.en.png)
+
+*Reviews labelled until every movie or publication meets its requirement (mean over 2,000 draws), and the labels the
+best fixed-budget design of phase 16 needs for the combined sequence's error. \* Beyond the largest fixed budget run
+(12,000 reviews), at which those designs still get 0.08 movies wrong: extrapolated.*
+
+- **Betting beats phase 17's bound with the labels alone.** Labelling until met takes 5,458 reviews for the per-movie
+  shares, 2,776 for the 60% verdict and 11,911 for the per-publication shares, against 6,215, 3,527 and 12,698 with
+  phase 17's empirical-Bernstein sequence. At stopping the intervals cover the truth 99–100% of the time (worst tenth at
+  least 98%).
+- **Jev's probabilities help where movies have many reviews.** On the per-movie shares the combined sequence needs
+  4,810 reviews, 12% fewer than the labels only (paired 95% interval of the ratio 1.134–1.135). For the 60% verdict it
+  saves 7% (2,585), inside the pre-set band of no difference, and gets fewer movies wrong (0.019 per draw against 0.049);
+  per publication, where most publications have few reviews, it needs 2% more (12,107). The probabilities alone save 14%
+  per movie and get no movie wrong on the verdict.
+- **For the verdict a fixed budget needs five times the labels.** Phase 16's best fixed designs (group key,
+  query-aware, near the line) would need about 12,900 reviews, 5.0× the combined sequence's 2,585, for its error. For the
+  ±10-point shares a fixed budget spent by group stays cheaper: 0.24× (per movie) and 0.68× (per publication) of the
+  combined sequence's labels.
+- **The readings of phases 16 and 17 are not Monte Carlo noise** (post hoc). Every primary reading keeps its verdict in
+  at least 96% of the resamples (phase 16: at least 98.3%), except phase 17's citation-weighted shares with Kev-0.8B as
+  the cheap model: reported as a gain in validity, they read "pays off" in 58% of the resamples, because the uniform
+  sample sits at the coverage line (it meets it in 46%) and would need 11.8× the labels. Both readings favour the
+  query-aware design. Every multiple's 95% Monte Carlo interval lies within 9% of it.
+- **Against the expectations written before the run**: all held. Betting needs fewer labels than empirical Bernstein on
+  all three requirements, the model helps on the per-movie shares only, and phase 17's readings stay (pays off for the
+  verdict, not for ±10-point shares).
+
+**What it means for `kevdb`.** A sequential mode, which labels a group until its interval is narrow enough or clears a
+HAVING threshold, should use a betting confidence sequence, with the model's probabilities beside the labels-only
+sequence at half the error rate each: on large groups that saves another 12%, and where it does not help it costs 2%. For
+an estimate per group, a fixed budget spent by the query still takes fewer labels.
+
+Cost: no model was called and nothing was spent. Machine time: 6 minutes for 9 settings × 2,000 draws in one process.
+
+### Phase 19: does labelling by reuse pay off on a second real join?
+
+Phase 17's evidence that a join's most-reused records should get the labels came from one dataset, arXiv papers and
+their citations. This phase repeats the question on different data: product reviews weighted by their helpful votes,
+with the reviewer's own star rating as the human label. Criteria: [protocol/p19.txt](protocol/p19.txt), frozen before
+any design was run on real labels.
+
+**Data.**
+- Reviews: 20,000 reviews, drawn by a fixed hash from the 109,373 reviews with at least one helpful vote in four
+  categories of Amazon Reviews 2023 (McAuley Lab): Digital Music (8,247), Magazine Subscriptions (5,778), Gift Cards
+  (3,882) and Subscription Boxes (2,093), written 1998–2023. The truth is whether the reviewer gave 4 or 5 stars (71% of
+  the reviews). Jev answered one yes/no question per review, "Would the author of this review rate the product 4 or 5
+  stars out of 5?", from its title and text, through the official API; the rating is never sent. Kev-0.8B, run locally,
+  is the second cheap model.
+- Votes: 119,890 helpful votes; the most-voted 1% of the reviews carry 34% of them, the top tenth 64%, the most-voted
+  review 2,169.
+
+**Queries.**
+- Vote-weighted share of 4–5 star reviews per category (4 outputs): of all helpful votes, the share cast on 4–5 star
+  reviews. A review counts once per vote.
+- The same per review year (17 outputs: 1998–2007 pooled, then each year to 2023).
+- Control: the share of 4–5 star reviews among all reviews, without votes.
+
+**Designs and readings** as in phase 17: uniform, model confidence, group key only, vote count only, and query-aware
+(vote count times the model's uncertainty, the design of `kevdb.allocation`), compared by the labels each needs for the
+query-aware design's error at 1,000 labels, with the coverage line, at budgets of 100 to 16,000 labels, 2,000 draws each.
+
+**Result: phase 17's result holds on a second join. On both vote-weighted queries the designs that ignore the votes miss
+the coverage line and would need 6.7–10.5× the labels of the query-aware design (6.5–11.8× with Kev-0.8B). Unlike on
+citations, the vote count alone falls short by 1.2–1.4×, and the models' errors do not rise with the votes.**
+
+![Labels needed by each design on the review queries](report/figures/p19_reuse.en.png)
+
+*Labels each design needs to reach the query-aware design's error at 1,000 labels. Hollow: the design's 95% intervals
+miss the coverage line at 1,000 labels. Numbers above the dots: the vote-count-only design and the best design that
+ignores the votes.*
+
+![Errors by helpful votes, and Jev's answers counted without labels](report/figures/p19_errors.en.png)
+
+*Left: share of reviews whose 4–5 star answer is wrong, by the helpful votes the review received. Right: error of each
+category's vote-weighted share of 4–5 star reviews when Jev's yes answers are counted, without labels.*
+
+- **The votes decide a vote-weighted answer.** With 1,000 labels the query-aware design's intervals for the four
+  category shares cover the truth 94.9% of the time (worst tenth 94.4%). Uniform, confidence-based and group-key samples
+  of 1,000 reviews cover 91–92% (worst tenth 87–89%), and would need 10.5×, 9.4× and 6.8× the labels for the same error.
+- **Per review year the gap in validity is wider.** On the 17 year shares the designs that ignore the votes cover 86–87%
+  (worst tenth 69–72%), the query-aware design 93.9% (worst tenth 90.9%). For its error they would need 6.7–10.4× the
+  labels.
+- **The vote count does most of it; the model's uncertainty saves another 15–27%.** Picking reviews in proportion to
+  their votes meets the coverage line and needs 1.18–1.24× the query-aware design's labels with Jev, 1.34–1.37× with
+  Kev-0.8B; on citations the count alone was within 1.06×. A likely reason (post hoc): both models are right on 95% of
+  the reviews, so their uncertainty marks the few that matter; on paper topics they were wrong on a quarter or more. On
+  the control, where every review weighs the same, no design reaches the 1.5× mark (0.94–1.41×), and the pairs that
+  equal weights make identical give identical results.
+- **The models' errors do not rise with the votes.** Jev is right on 94.7% of the reviews; it is wrong on 5.3% of those
+  with one vote and on 3.6% of the 110 with 100 or more (vote-weighted minus plain error rate −0.4 points, permutation
+  p = .64). Kev-0.8B is right on 94.5% (p = .49). On citations, Jev's errors rose from 24% to 37%.
+- **Counted alone, the answers still miss.** Jev's yes answers understate the vote-weighted share of 4–5 star reviews in
+  every category, by 0.8–4.3 points (Digital Music 79% for 84%), and its probabilities by up to 12.5 points. Per review
+  year its counted yes answers are off by 3.4 points on average, and by more than 1 point in 88% of the years. The
+  most-voted 1% of the reviews carry little of it: 0.3 of Digital Music's 12.5 points.
+- **The same with the other model.** With Kev-0.8B as the cheap model the designs that ignore the votes miss the coverage
+  line on both queries and would need 6.5–11.8× the labels; the query-aware design meets it (95%, worst tenth 93–95%).
+  Every verdict of the phase holds in at least 98% of phase 18's Monte Carlo resamples.
+- **Against the expectations written before the run**: as expected, the query-aware design gains on both vote-weighted
+  queries (in validity, since no design that ignores the votes meets the coverage line), the control gains nothing and
+  Kev-0.8B gives the same verdicts. Not as expected: the vote count alone needs 1.2–1.4× the labels, not within 1.1×, and
+  the models' errors do not differ by vote count.
+
+**What it means for `kevdb`.** Phase 17's finding is not specific to citations: whenever a query counts records through
+a join, pass the join's count as the weight. Keep the model's uncertainty in the design: on reviews it saved 15–27% of
+the labels beyond the votes, on citations up to 6%, and in neither phase did it cost more than 1%.
+
+Cost: Jev $0.33 for 20,000 reviews (official API, 7.8 million input tokens); Kev-0.8B 14 minutes, free; the data, 171
+MB, from Hugging Face. Machine time of the run: 1 minute for 240 settings × 2,000 draws with 14 processes.
+
 ## Limitations
 
 - Two datasets and one LLM as upper model. The published systems' times and costs were measured in 2025 with Gemini 2.5
@@ -1363,6 +1508,15 @@ settings × 2,000 draws.
   a title check, which can miss or mismatch a few; a new fetch reads newer counts. Labelling capped papers for certain
   was set on simulated labels. The sequential comparison uses phase 16's movie reviews and one kind of confidence
   sequence; for the 60% verdict it extrapolates the fixed designs beyond 12,000 labels.
+- Phase 18: the sequential designs were compared on one dataset (phase 16's movie reviews) with one betting rule; other
+  bets, or another split of the error rate between the two sequences, could do better. For the verdict the fixed designs
+  are extrapolated beyond 12,000 labels. The Monte Carlo resampling is post hoc and treats the designs as independent,
+  though they share random numbers, so its intervals for multiples are conservative.
+- Phase 19: four categories of one store, and only reviews with at least one helpful vote; the vote counts are those of
+  the 2023 dump. The star rating is a crisp label that both models predict well (95%), unlike phase 17's topics, so the
+  two joins differ in more than the weight; with one join showing more errors on the most-reused records and one not,
+  which data show the pattern is open. The population is 20,000 of the 109,373 reviews with a vote. The dataset states no
+  license, so it is used locally and not redistributed.
 - Phase 9: 128 reviews of one movie and one pair of opposite questions; the truth is the critics' overall verdict, not the
   text's sentiment, so no form reaches a high F1. Pairs are not independent, so intervals resample reviews. Kev-4B ran one
   question and one k. Times measured once. Packing with the second review kept in the state (phase 8's S) was not tested,
@@ -1443,6 +1597,12 @@ The primary analysis, success criteria and stopping rules of each phase were wri
   labels than there are papers). While the data were fetched, the fetch changed how it asks Semantic Scholar (its limits
   without a key) and how it matches OpenAlex records to papers; no label or answer was read. A server test before the
   freeze showed three papers' categories next to Kev-0.8B's answers; protocol/p17.txt discloses it.
+- Phase 18 ran without deviation: 9 of 9 settings in one go, in one process (the command sandbox refused a process
+  pool). Its Monte Carlo part ran before part B's standard was written and is labelled post hoc.
+- Phase 19 ran without deviation: in one go, no unanswered request (Jev and Kev-0.8B answered all 20,000 reviews). A
+  20-review cost probe ran before the standard was written; its answers were not looked at. In the rehearsal on simulated
+  labels, the query-aware design with Kev-0.8B missed the coverage line per year (92.5%, worst tenth 89.6%); the standard
+  was not changed, and protocol/p19.txt discloses it.
 - The follow-up's size was set by the remaining balance. OpenRouter reserves credit per in-flight request based on its
   output limit and rejects concurrent requests when the balance is low, so collection took three runs (lower output
   limit, less concurrency, waiting after rejections); no answer was analysed between them.
@@ -1543,10 +1703,26 @@ P7_NO_REPORT=1 ./experiments/database/p7_run.sh --model kev-0.8b && P7_MODEL=kev
 ./experiments/database/p17_run.sh                                 # about 13 min with 14 processes; out/database/p17/report.txt
 .venv/bin/python experiments/database/p17_figures.py              # the three figures, into report/figures/
 .venv/bin/python experiments/database/p17_posthoc.py              # post hoc: phase 16's queries with kevdb.allocation's rule since phase 17, about 2 min
+
+# Phase 18: betting confidence sequences, and the Monte Carlo error of phases 16-17. Replays phase 2's answers; no API key, no model, free
+.venv/bin/python experiments/database/p18_mcerror.py              # post hoc: Monte Carlo error of every reading of phases 16-17; out/database/p18/mcerror.txt
+./experiments/database/p18_run.sh --rehearsal                     # optional: the whole run on simulated labels
+./experiments/database/p18_run.sh                                 # about 6 min in one process; out/database/p18/report.txt
+.venv/bin/python experiments/database/p18_figures.py              # the figure, into report/figures/
+
+# Phase 19: a second real join (Amazon reviews and their helpful votes). Needs TYPESAFE_API_KEY, and Kev-0.8B from phase 7
+./experiments/database/p19_fetch.sh                               # four files of Amazon Reviews 2023 from Hugging Face, 171 MB, checked against their SHA-256
+.venv/bin/python experiments/database/p19_data.py build           # the 20,000 reviews, into experiments/database/data/p19/reviews.jsonl
+.venv/bin/python experiments/database/p19_collect.py plan --probe # the reviews and the cost, projected from 20 of Jev's answers (under $0.001)
+.venv/bin/python experiments/database/p19_collect.py run jev      # official Jev API, about 6 min and $0.33
+.venv/bin/python experiments/database/p19_collect.py run kev-0.8b # about 14 min, free; start ./scripts/open_models.sh serve kev-0.8b first
+./experiments/database/p19_run.sh --rehearsal                     # optional: the whole run on simulated labels
+./experiments/database/p19_run.sh                                 # about a minute with 14 processes; out/database/p19/report.txt
+.venv/bin/python experiments/database/p19_figures.py              # the two figures, into report/figures/
 ```
 
 The actual cost of running everything: Jev about $3.4 (plus $0.45 for phase 6, $0.03 for phase 7, $1.29 for phase 8,
-$1.31 for phase 9 and $0.62 for phase 17; phases 10–16 used no paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
+$1.31 for phase 9, $0.62 for phase 17 and $0.33 for phase 19; phases 10–16 and 18 used no paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
 `report.txt` or similarly named text file per phase.
 
 ## Report

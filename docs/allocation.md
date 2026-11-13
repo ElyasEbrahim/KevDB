@@ -61,7 +61,8 @@ than large ones, and rows a join repeats many times are labelled more often, the
 The labels other designs need for the same error as this one, whose 95% intervals covered the truth as required on every
 query. Movie reviews and restaurant sentences: [phase 16](../experiments/database/README.md#phase-16-can-the-query-decide-which-rows-get-the-expensive-answer)'s
 data and draws, re-measured with this rule after [phase 17](../experiments/database/README.md#phase-17-should-the-records-a-join-reuses-most-get-the-labels-and-when-can-labelling-stop)
-([p17_posthoc.py](../experiments/database/p17_posthoc.py), post hoc); arXiv papers: phase 17, whose design is this one.
+([p17_posthoc.py](../experiments/database/p17_posthoc.py), post hoc); arXiv papers: phase 17, and Amazon reviews:
+[phase 19](../experiments/database/README.md#phase-19-does-labelling-by-reuse-pay-off-on-a-second-real-join), whose design is this one.
 A design never needs more labels than there are rows; phase 16's frozen rule, which extrapolated past the table's size,
 gave larger multiples.
 
@@ -72,8 +73,12 @@ gave larger multiples.
 | Box-office-weighted mean of the movie shares | 9.7× | 7.9× |
 | A join repeating reviews with a heavy-tailed count (simulated repetitions) | 2.1–18× | 1.7–17× |
 | Citation-weighted topic shares of 17,797 cited arXiv papers (a real join) | 11.7× | 10.1× |
+| Vote-weighted share of 4–5 star reviews per category, 20,000 Amazon reviews (a real join) | 10.5×\* | 9.4×\* |
 | The overall share of positive reviews | 1.2× | 1.0× |
 | 21 restaurant predicates over the same sentences, many rare | 1.0× | 1.0× |
+
+\* At 1,000 labels their 95% intervals also fall short of the coverage line; per review year they cover 86–87% (worst
+tenth 69–72%).
 
 Labelling the capped rows for certain also lowers the error: with the uniform fifth on every row, as before phase 17,
 the design needs 1.06–1.53× these labels where rows are capped (1.53× per movie), and nothing changes where none is.

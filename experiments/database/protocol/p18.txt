@@ -1,0 +1,128 @@
+2026-11-13T11:00:24Z  written before any part B design was run on real labels. Status: the standard of phase 18, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes.
+
+Phase 18: how settled are phases 16-17, and can the model's predictions help "label until the requirement is met"?
+
+The owner's instruction (2026-11-13), after the report of phases 16-17 listed three experiments worth doing before a paper (a second
+real join, a different confidence sequence for the sequential design, the Monte Carlo error of every multiple): "Alright, go ahead and
+implement all the experiments worth conducting! I'm in full agreement." The second real join is phase 19 (protocol/p19.txt); this phase
+holds the other two.
+
+QUESTIONS
+B (pre-registered) Phase 17 found that labelling each group until its requirement is met pays off for the 60% verdict, and that the
+  version using Jev's probabilities (SEQ) needed 1-27% more labels than the one using labels only (SEQ0). Both used an
+  empirical-Bernstein confidence sequence, whose range term doubles when the model's residual is used. Do confidence sequences built by
+  betting, which adapt to the variance, let the model's probabilities save labels?
+C (post hoc) How much of each reading of phases 16 and 17 could be Monte Carlo noise of their 2,000 replications?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Everything phases 16 and 17 report, in particular phase 17's part B: SEQ 7,120 / 4,471 / 12,854 labels on B1 / B2 / B3, SEQ0 6,215 /
+  3,527 / 12,698, coverage at stopping 1.000 for both, B2 wrong movies 0.000 and 0.002.
+- Part C, run 2026-11-13 10:56Z from the frozen cell summaries of phases 16 and 17 (out/database/p18/mcerror.txt): every reading keeps
+  its verdict in at least 96% of resamples except phase 17's S1 A1 (Kev-0.8B, citation-weighted shares), which is "gain in validity" in
+  42% and "pays off" in 58% of resamples. Part C reads no label beyond the frozen summaries and does not inform part B.
+- One rehearsal cell (B1, BETX, 250 replications, simulated labels) to time the code: 7 s.
+
+PART C (post hoc; experiments/database/p18_mcerror.py)
+Each frozen cell summary is resampled 2,000 times (numpy default_rng(20261113)): a mean loss as normal with its stored standard error; mean
+wrong verdicts per draw as normal with variance = mean / replications (Poisson), plus .1 as in phase 16; each output's coverage as
+binomial over the replications; a sequential design's mean labels as normal with its stored standard error. Every resample recomputes
+the multiples (labels needed with phase 17's finite-population rule) and the frozen verdicts of phases 16 (primary readings, bias-aware
+reading) and 17 (part A readings, part B readings). Reported: the share of resamples that give the reported verdict, and the 2.5 and
+97.5 percentiles of every multiple. Resamples are independent across designs, budgets and outputs; the runs' common random numbers make
+designs positively correlated, so the intervals for multiples are conservative.
+
+PART B (pre-registered)
+Data and outputs exactly as phase 17's part B: phase 16's D1 (15,388 movie reviews, Jev's raw P(positive), human labels) via
+p17_data.movies(); B1 per movie (172), half-width <= .10; B2 per movie, the 60% verdict with the band [.55, .65] (a movie is wrong if its
+true share >= .65 and the verdict is "< 60%", or its true share < .55 and the verdict is ">= 60%"); B3 per publication (1,492),
+half-width <= .10. Within each output, rows are labelled in increasing U1, U1 from p17_methods.uniforms(3, r, N): the same orders as
+phase 17's SEQ and SEQ0 in every replication r (paired).
+Confidence sequences (experiments/database/p18_methods.py): for an output of n rows and each candidate share k/n (k = 0..n), a hedged
+capital process (Waudby-Smith and Ramdas, "Confidence sequences for sampling without replacement", NeurIPS 2020; "Estimating means of
+bounded random variables by betting", JRSS-B 2024) on X in [0, 1]:
+  conditional mean of the next draw under k: c_t(k) = (n mu_X(k) - S_{t-1}) / (n - t + 1), S the sum of X over the labelled rows;
+  bet lambda_t = sqrt(2 log(2/a) / (s2_{t-1} t log(1 + t))), s2_{t-1} = (1/4 + sum_{i<t} (X_i - m_i)^2) / t, m_i = (1/2 + S_i)/(i + 1);
+  K+_t(k) = prod (1 + min(lambda_i, .5/c_i(k)) (X_i - c_i(k))), K-_t(k) = prod (1 - min(lambda_i, .5/(1 - c_i(k))) (X_i - c_i(k)));
+  candidate k rejected for good once max(K+, K-)/2 >= 1/a, or once k/n is impossible given the labels seen (fewer positives than
+  already labelled, or more than labelled plus unlabelled). The confidence set is the candidates not rejected; at t = n the exact
+  share.
+Designs (alpha = .05):
+  BET0  X = y, mu_X(k) = k/n, a = alpha (labels only).
+  BET   X = (y - p + 1)/2, mu_X(k) = (k/n - sum(p)/n + 1)/2 (the model's sum over the output is known), a = alpha.
+  BETX  BET0 and BET together at a = alpha/2 each; a candidate is rejected if either rejects it (the intersection).
+Stopping as phase 17: an output stops at the first t at which B1, B3 its half-width <= .10; B2 its lower end >= .55 (verdict ">= 60%")
+or its upper end < .65 (verdict "< 60%"), the midpoint against .60 deciding when both hold; or t = n. An empty set never counts as met.
+Metrics as phase 17's part B: labels used (total over outputs; mean over 2,000 replications, with the labels of every replication kept for
+paired comparisons), coverage at stopping (mean and 10th percentile over outputs), loss (mean over outputs of ((midpoint - share)/.10)^2),
+B2 wrong movies.
+
+READINGS (B)
+Primary, per query: the model helps if BETX meets the coverage line at stopping (mean >= .93, 10th percentile >= .90; on B2 also no more
+wrong movies per draw than BET0 + .05) and needs at most 1/1.10 of BET0's labels; it hurts if BETX needs at least 1.10 times BET0's
+labels; otherwise no difference. Reported with a 95% paired bootstrap interval of the ratio of mean labels (2,000 resamples of the
+replications, numpy default_rng(20261113)).
+Secondary: BET against BET0 (the model alone); BET0 against phase 17's SEQ0 (betting against empirical Bernstein, labels only; not
+paired at the replication level, phase 17 kept means only); phase 17's part B readings redone with BETX in place of SEQ (labels needed by
+phase 17's fixed designs for BETX's loss, B2 its wrong movies + .1, by phase 17's rule; pays off if every fixed design meeting the coverage
+line at phase 16's primary budget needs >= 1.5 times BETX's labels; B2: the best of QP, G and D).
+
+EXPECTATIONS (written now, so that they can be wrong)
+BET0 needs fewer labels than SEQ0 on all three queries. The model helps on B1 (movies are large enough for the smaller variance of the
+residual to pay); no difference on B2 (most movies are settled after a few labels either way) and on B3 (most publications are small).
+Redone with BETX, phase 17's readings stay: pays off on B2, not on B1 and B3.
+
+RULES
+Human labels are the truth. No model is called; Jev's answers are replayed from phase 2's cache. Scripts:
+experiments/database/p18_methods.py, p18_run.py, p18_report.py, p18_run.sh, p18_mcerror.py, tests/test_p18.py; phases 16 and 17's
+scripts are imported unchanged. Outputs in out/database/p18 (rehearsal in out/database/p18_rehearsal, on simulated labels only). Bugs found
+after the freeze are fixed, recorded below as deviations, and every affected cell is run again; analyses added after seeing results are
+labelled post hoc. Timestamps come from date. The run is detached from the session; no shell script is edited while it runs.
+
+2026-11-13T11:06:00Z  Before the run: the rehearsal and the checksums of every script and input. Written before any part B design was run on real labels. With this block the standard is frozen: nothing above it changes.
+
+Rehearsal (P18_REHEARSAL=1: phase 16's movie labels simulated by p16_data.simulate, as in phase 17's rehearsal, whose part B cells serve
+as the comparison; out/database/p18_rehearsal): 9 cells x 2,000 replications in 224 s, then the analysis, without error. On simulated
+labels (they say nothing about the real results) the betting sequences need fewer labels than phase 17's empirical-Bernstein ones
+(BET0 against SEQ0: 1.13x, 1.24x, 1.06x) and cover at stopping (BET0 .993 / .978 on B1, the lowest). The runner's resume logic is
+phase 17's (drilled there), so no failure drill was repeated. The offline tests (tests/test_p18.py, 13) pass.
+
+Formal run: ./experiments/database/p18_run.sh, detached from the session, outputs in out/database/p18 (about 4 minutes).
+
+Scripts and inputs (sha256), frozen with this block
+d31416d3bd5576baae4f5a456ed044bc1698c27844b4223940309f0f3c8991d5  experiments/database/p18_methods.py
+8015cbd2878cb2c59d1c1983fd9000daf42f58144521f2602ac04e647926e07d  experiments/database/p18_run.py
+7c016e6e1fa734921fbf1d1e3c279a823571139ee65f4779da147698945c3228  experiments/database/p18_report.py
+567bfbfcca3aad47bce1c88a21071d2503a6fa29c9d7886f54819c9bea8df5b8  experiments/database/p18_run.sh
+10ce67dae97aa9b76c9607c6be94a65f7cd7a7ba0c18086b7bcffd5d49d39166  experiments/database/p18_mcerror.py
+4867cf3b9c3ae6ca314b9113aad179ab07427fe8240a8d157c6dbbb6e0fc7c41  tests/test_p18.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+762c36bce5b9e535225de245cc324102be7e8b705a6ad3d9196d94f62d76ef98  experiments/database/p17_collect.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+1cd351340cea641e58597d640c06d7018619580ca225fb59cee3d6b51f4f0d08  experiments/database/data/sembench/files/movie/data/sf_16000/Reviews.csv
+8382efffdaffc883bf535e935be2f5cf75bcf4a1eaf77131bcda261af4aa304e  experiments/database/data/sembench/files/movie/data/sf_16000/Movies.csv
+15d26d5c61f8656424d1bed16183c41c61113c200b711a82433ed7b6fcc02d96  out/database/p2/jev.positive.jsonl
+bfd63f74d1002a183b26e79581d2e6cbb81b12ed0df1bf9c1e022487d541e4af  out/database/p17/cells: the 52 part B cells (Bseq/, B/), sha256 of the sorted list of "path sha256"
+The other phase 16 inputs p16_data.d1 reads (the second models' answers) are as frozen in protocol/p16.txt.
+
+2026-11-13T11:12:32Z  Execution record.
+Formal run: 2026-11-13 11:06:27-11:12:04Z, ./experiments/database/p18_run.sh detached (one process: the sandbox refused a process pool),
+9 of 9 cells x 2,000 replications, 0 errors, 336 s of cells plus the analysis; results in out/database/p18 (report.txt, results.json,
+cells/). No model was called; nothing was spent.
+Primary readings, as the standard defines them:
+- B1 (per movie, +-.10): the model helps. BET0 needs 1.135x BETX's labels (5,458 against 4,810; paired 95% interval 1.134-1.135);
+  BETX covers .998 (10th percentile .993).
+- B2 (the 60% verdict): no difference (BET0 1.074x BETX; 2,776 against 2,585). Wrong movies per draw: BET0 .049, BET .000, BETX .019.
+- B3 (per publication, +-.10): no difference (BET0 0.984x BETX; 11,911 against 12,107).
+Secondary: BET0 against SEQ0 (betting against empirical Bernstein, labels only): SEQ0 needs 1.14x, 1.27x and 1.07x BET0's labels on B1,
+B2, B3. BET alone against BET0: 1.16x, 1.06x, 0.98x. Phase 17's readings redone with BETX: B2 pays off (the fixed designs QP, G, D need
+5.00x BETX's labels; they need more than their largest budget run, 12,000, where they still get .076 movies wrong); B1 and B3 do not pay
+off (the fixed designs spent by group need 0.24x and 0.68x BETX's labels).
+Expectations: all held (betting needs fewer labels than empirical Bernstein on all three; the model helps on B1 only; phase 17's readings
+stay).

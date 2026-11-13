@@ -25,6 +25,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   but not for ±10-point estimates. Data fetched by `experiments/database/p17_fetch.py`, answers by `p17_collect.py`
   (Jev $0.62); results in `experiments/database/README.md`, protocol and execution record in
   `experiments/database/protocol/p17.txt`, scripts `experiments/database/p17_*` and `tests/test_p17.py`.
+- Phase 18 of the database experiments, run and analysed: betting confidence sequences for labelling each group until
+  its requirement is met. On phase 16's movie reviews they need 6–21% fewer labels than phase 17's empirical-Bernstein
+  sequences, Jev's probabilities save another 12% on per-movie shares, and the 60% verdict takes a fifth of the best
+  fixed budget's labels. A post-hoc resampling of every verdict of phases 16–17 within its Monte Carlo error: all hold in
+  at least 96% of the resamples except one, whose two readings both favour the query-aware design. No model is called.
+  Results in `experiments/database/README.md`, protocol and execution record in `experiments/database/protocol/p18.txt`,
+  scripts `experiments/database/p18_*` and `tests/test_p18.py`.
+- Phase 19 of the database experiments, run and analysed: a second real join. On 20,000 Amazon reviews (Amazon Reviews
+  2023, four categories) weighted by their helpful votes, with the reviewer's star rating as the label, designs that
+  ignore the votes miss the coverage line and would need 6.7–10.5× the labels of `kevdb.allocation`'s design; the vote
+  count alone gets within 1.2–1.4×, and Jev's errors do not rise with the votes. Data fetched by
+  `experiments/database/p19_fetch.sh`, answers by `p19_collect.py` (Jev $0.33); results in
+  `experiments/database/README.md`, protocol and execution record in `experiments/database/protocol/p19.txt`, scripts
+  `experiments/database/p19_*` and `tests/test_p19.py`.
 
 ### Changed
 

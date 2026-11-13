@@ -1,0 +1,141 @@
+2026-11-13T11:04:19Z  written before any phase 19 model answer was collected (except the 20-review cost probe below) and before any design was run on real labels. Status: the standard of phase 19, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes.
+
+Phase 19: a second real join. Does choosing the rows to label by how often a join counts them pay off beyond citation data?
+
+The owner's instruction (2026-11-13), after the report of phases 16-17 listed this as the first experiment worth doing before a paper
+("a second real join ... product reviews weighted by helpful votes, with star ratings as the human labels; about a day, roughly $0.5 of
+Jev on the official API"): "Alright, go ahead and implement all the experiments worth conducting! I'm in full agreement."
+
+QUESTION
+Phase 17 found, on arXiv papers weighted by their citations, that designs ignoring the fan-out need 8.6-12x the labels and lose interval
+validity per citing year, and that the model errs more on the most-cited papers. Here the entities are product reviews, the fact table is
+their helpful votes (a query over the votes counts each review once per vote), and the human label is the reviewer's own star rating. Do
+the same verdicts hold?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Phase 17's results, and phase 18's part C (Monte Carlo error of phases 16-17).
+- Structure of the data, without ratings (2026-11-13 10:57-11:02Z): 370,557 reviews in the four files; 109,373 with >= 1 helpful vote
+  after de-duplication; in the 20,000-review sample 8,247 Digital_Music, 5,778 Magazine_Subscriptions, 3,882 Gift_Cards, 2,093
+  Subscription_Boxes; years 1998-2023 (1,416 before 2008); 119,890 votes, the top 1% of reviews carry 34%, the top 10% 64%, the most
+  voted 2,169. No rating was read.
+- A cost probe at 11:03Z: Jev answered the first 20 reviews of the sample (453 input tokens per request, $0.00038) into
+  out/database/p19/cache.jev.sqlite; the answers were not looked at.
+
+DATA
+experiments/database/p19_fetch.sh: four review files of Amazon Reviews 2023 (McAuley Lab; Hou et al., arXiv:2403.03952), dataset revision
+2b6d039ed471f2ba5fd2acb718bf33b0a7e5598e, checked against their SHA-256: Subscription_Boxes, Magazine_Subscriptions, Gift_Cards,
+Digital_Music (171 MB). The dataset states no license; it is used locally for research and not redistributed.
+experiments/database/p19_data.py build: reviews with >= 1 helpful vote and a title or text, de-duplicated on category | parent_asin |
+user_id | timestamp; the 20,000 with the smallest sha256("p19|" + key) form the population P. Label y = 1 if the review's star rating is
+4 or 5. Weight = helpful votes. Year = the review's UTC year from its timestamp; years before 2008 pooled.
+Cheap models (experiments/database/p19_collect.py): Jev (official API, jev-1.13.0, cost capped at $0.80 by the script; the probe projects
+$0.23) and Kev-0.8B (local). One request per review; state {"title", "review"} with the review text cut at 2,000 characters (the rating is
+never sent); one yes/no question, verbatim: "Would the author of this review rate the product 4 or 5 stars out of 5?"; p = P(yes).
+Reviews without an answer from both models after retries are left out and reported.
+Folds: f_i = parity of the first hex digit of sha256("p19|amazon|<key>"). Score bins of p as phase 16.
+
+QUERIES (influence a_ik of review i on output k; h = .01 for every output)
+R1  vote-weighted share of 4-5 star reviews per category (4 outputs): a_ik = votes_i / sum of votes in category k.
+R2  the same per review year (17 outputs: 1998-2007 pooled, then 2008, ..., 2023): a_ik = votes_i / sum of votes in year k.
+R3  unweighted share over all reviews (1 output; the control: every review weighs the same, so QU = U and QC = C by construction).
+Budgets (reviews labelled): 100, 200, 500, 1,000, 2,000, 4,000, 8,000, 16,000; B* = 1,000.
+
+DESIGNS, ESTIMATOR, INTERVALS, METRICS: as phase 17's part A (p17_methods, unchanged): U; C (model confidence); G (two-stage, group key
+only: R1 aG = 1/n of the category, R2 1/n of the year, R3 1/N; cells: score bin x the group key); QU (fan-out only); QC (primary; the design
+of kevdb.allocation: influence x the model's uncertainty, rows capped by the water-filling labelled with certainty). Cross-fitted
+calibration, Student's t intervals with phase 16's df rule, 2,000 replications; random numbers U1, U2 from numpy
+Generator(PCG64(SeedSequence([20261113, 1, r]))), the same for both cheap models. Loss, labels needed (phase 17's finite-population rule)
+and the coverage line (mean >= .93, 10th percentile >= .90) as phase 17.
+
+READINGS
+Primary, on R1 and R2 separately (P = QC; prior designs U, C, G): "pays off" if QC meets the coverage line and every prior design that
+meets it needs at least 1.5x its labels; "gain in validity" if QC meets it and no prior design does; otherwise "does not pay off" ("not
+reliable" if QC misses the line). Reported beside it: QU's labels needed (the fan-out alone), R3 as the check, and phase 18's Monte
+Carlo resampling of every verdict (share of resamples with the same verdict).
+Errors against reuse (one test per cheap model): a review is wrong if (p >= .5) != y. Error rate by vote stratum (1, 2-4, 5-19, 20-99,
+>= 100). Test: d = sum_P votes_i e_i / sum_P votes_i - mean_P e_i; p-value from 1,000 permutations of the votes over the reviews (numpy
+default_rng(20261113)); "related to reuse" if p < .01.
+Propagation: the model-only answers (mean probability; yes/no at .5) of R1, R2 and R3 against the truth; on R1 the part of the error
+carried by the 1% most-voted reviews.
+Secondary: S1 Kev-0.8B as the cheap model, every design, the primary reading applied.
+
+EXPECTATIONS (written now, so that they can be wrong)
+R1 and R2: QC pays off or gains in validity (the votes are about as concentrated as the citations: top 1% 34%); QU within 1.1x of QC; R3
+identical by construction. The model's errors differ by vote stratum, direction not predicted. S1: the same verdicts.
+
+RULES
+Human labels (the reviewers' star ratings) are the truth. A design may use the structured columns (votes, category, year), the cheap
+model's answers and the labels it has drawn. No accuracy or other comparison of a model's answers with the ratings is computed before the
+freeze; the rehearsal runs on labels simulated from Jev's answers (p19_data.simulate). Jev only through the official API. Scripts:
+experiments/database/p19_fetch.sh, p19_data.py, p19_collect.py, p19_run.py, p19_report.py, p19_run.sh, tests/test_p19.py; phases 16 and
+17's methods are imported unchanged. Outputs in out/database/p19 (rehearsal in out/database/p19_rehearsal). Bugs found after the freeze
+are fixed, recorded below as deviations, and every affected cell is run again; analyses added after seeing results are labelled post hoc.
+Timestamps come from date. The run is detached from the session; no shell script is edited while it runs.
+
+2026-11-13T11:21:06Z  Before the run: the collection, the rehearsal with a failure drill, and the checksums of every script and input. Written before any phase 19 design, estimate, interval or accuracy was computed on real labels. With this block the standard is frozen: nothing above it changes.
+
+Collection (p19_collect.py; the review list it read is the final reviews.jsonl): Jev on the official API 11:04:46-11:11:05Z, 20,000
+reviews (19,952 distinct requests; identical title and text are asked once), 0 without an answer, 7,826,098 input tokens, $0.327, plus
+$0.0004 for the 20-review probe (phase 19's whole spend: $0.3274). Kev-0.8B locally 11:05-11:19Z, 20,000 reviews, 0 without an
+answer, free; its server was stopped afterwards. P = all 20,000 reviews.
+Rehearsal (P19_REHEARSAL=1: labels drawn by p19_data.simulate from Jev's answers, with planted category and vote effects; out/database/
+p19_rehearsal): 240 cells x 2,000 replications. Failure drill: the process group was stopped at 11:20:07Z after 63 cells; no partial
+file was left and all 63 summaries were complete; the restart at 11:20:10Z skipped them and ran the other 177 (240 cells in 32 s with 14
+processes, outside the command sandbox, which refuses a process pool); the analysis then ran without error. On the simulated labels
+(they say nothing about the real results): on R1 and R2 the designs that ignore the votes miss the coverage line; QU and QC meet it
+except QC with Kev-0.8B on R2 (.925, 10th percentile .896), where labels drawn from Jev's probabilities make Kev-0.8B confidently wrong
+on much-voted reviews, which the uncertainty factor then samples less. The primary design stays QC, as written; QU is reported beside it.
+The offline tests (tests/test_p19.py, 6) pass.
+
+Formal run: ./experiments/database/p19_run.sh, detached from the session, outputs in out/database/p19 (about a minute with 14 processes).
+
+Scripts and inputs (sha256), frozen with this block
+f7a1adab7253777761cde59b7c240f7eb7dfec3c1d544a7c778463014a4146f1  experiments/database/p19_fetch.sh
+a79f135a49d8d44b763980c13da5b939f28e96328c22fcd68689604261792c2d  experiments/database/p19_data.py
+15ade3e871a11886a11a5fd173dfcccfce2b03d5524f2ec4d843ebdd63ca14b0  experiments/database/p19_collect.py
+23446feeba60580c341ed8e64b382924c95441f10c212c4eb8dfe06a2ad9a362  experiments/database/p19_run.py
+460886efd1e36f08d7de02180b2cb0a534a570874d406b3b3e9be9e2d905c4bd  experiments/database/p19_report.py
+05f7a8c2370041c2823a4a5a3d562594f8f8cb43220edef83e33c2cac01e2a32  experiments/database/p19_run.sh
+100bfd5b14bf56c75a1bb2c1e9b8752ed6e0fe28741b890bcfcac95c81b8eb49  tests/test_p19.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+762c36bce5b9e535225de245cc324102be7e8b705a6ad3d9196d94f62d76ef98  experiments/database/p17_collect.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+10ce67dae97aa9b76c9607c6be94a65f7cd7a7ba0c18086b7bcffd5d49d39166  experiments/database/p18_mcerror.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+352df8131254be37d385db461672327be58d418ff23959c9a0ce731da35c88dd  experiments/database/data/p19/reviews.jsonl
+0e99b1cf39a78bc07b323a05b79b6b3db1f55154788847c069997e9ab1f79c92  out/database/p19/answers.jev.jsonl
+0123c658150d28be31da20933a41849c2819703f304d403d4d56094269e075f9  out/database/p19/answers.kev-0.8b.jsonl
+The four raw files are checked against the SHA-256 in p19_fetch.sh.
+
+2026-11-13T11:26:58Z  Execution record.
+Formal run: 2026-11-13 11:21:35-11:22:34Z, ./experiments/database/p19_run.sh detached (14 processes, outside the command sandbox), 240 of
+240 cells x 2,000 replications, 0 errors, 57 s of cells plus the analysis; results in out/database/p19 (report.txt, results.json, cells/).
+No model was called during the run; phase 19's whole spend is the collection's $0.3274 above.
+Primary readings, as the standard defines them (QC against U, C and G; labels needed at QC's loss with 1,000 labels):
+- R1 (vote-weighted share of 4-5 star reviews per category), Jev: gain in validity. QC covers .949 (10th percentile .944); U, C and G
+  miss the coverage line (.919/.885, .912/.872, .917/.891). U would need 10.54x, C 9.41x, G 6.77x QC's labels. QU needs 1.24x (.950/.943).
+  Same verdict in 100% of the Monte Carlo resamples.
+- R2 (the same per review year), Jev: gain in validity. QC .939/.909; U .857/.690, C .856/.701, G .868/.717. U 10.37x, C 9.02x, G 6.66x;
+  QU 1.18x (.950/.940). Same verdict in 98.2% of the resamples.
+- R3 (control): QU = U and QC = C as built (U 1.20x, G 0.94x C's labels).
+Errors against reuse: Jev is right on 94.7% of the reviews (false positives 1.1%, false negatives 4.2%; 71.2% of the reviews have 4-5
+stars); wrong on 5.3%, 5.3%, 5.3%, 5.9%, 3.6% of the reviews with 1, 2-4, 5-19, 20-99, >= 100 votes; d = -.0042, permutation p = .637:
+not shown to be related. Kev-0.8B is right on 94.5% (false positives 2.5%, false negatives 3.0%); d = -.0060, p = .490: not shown to
+be related.
+Propagation, model-only answers against the truth: Jev's R1 probability answers are off by -12.5, -3.4, -0.6, -2.6 points (Digital_Music,
+Gift_Cards, Magazine_Subscriptions, Subscription_Boxes; yes/no -4.3, -1.7, -0.8, -2.8); R2 mean |error| 5.8 points (yes/no 3.4), beyond
+h in 94% (88%) of the 17 years; R3 -9.5 (-3.2) points. The 1% most-voted reviews carry 34% of the votes and -0.3 of Digital_Music's -12.5
+points; on the other three categories they pull the other way (+1.3, +1.4, +0.3). Kev-0.8B's R1 probability answers: -3.9, +1.0, +5.6,
++0.8 points (the 1% most-voted: -0.0, +2.2, +4.0, +0.5); R2 mean |error| 2.9 points; R3 -1.8.
+Secondary, S1 (Kev-0.8B as the cheap model): R1 gain in validity (U 10.51x, C 7.10x, G 6.46x; QU 1.37x), R2 gain in validity (U 11.83x,
+C 7.86x, G 7.05x; QU 1.34x; QC .948/.930), both in 100% of the resamples; R3 as built.
+Expectations: held - QC pays off or gains in validity on R1 and R2 (it gains in validity on both, with both cheap models); R3 identical
+by construction; S1 the same verdicts. Wrong - QU is not within 1.1x of QC (1.18-1.24x with Jev, 1.34-1.37x with Kev-0.8B), so on these
+reviews the model's uncertainty adds a fifth to a third beyond the fan-out (phase 17: within 1.05x); and the errors do not differ by
+vote stratum (p = .64 and .49; phase 17's errors rose with citations).
