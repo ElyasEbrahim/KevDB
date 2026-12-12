@@ -1,4 +1,4 @@
-# Decision models inside DuckDB (phases 0–19)
+# Decision models inside DuckDB (phases 0–20)
 
 This folder holds the experiments behind `kevdb`'s SQL functions (`src/kevdb/`): decision models executed as DuckDB
 functions for semantic predicates, and their probabilities used as "semantic statistics" by the database.
@@ -7,11 +7,12 @@ Phases 0–5 use the hosted Jev API (TypeSafe AI's decision model, which answers
 questions with probabilities) and generative LLMs. From phase 6 on the subject is the open, Jev-compatible models that
 run on a laptop. Phases 0–5 ran on 2026-10-07, phase 6 on 2026-10-11, phase 7 on 2026-10-12/13, phases 8 and 9 on
 2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31,
-phase 17 on 2026-11-01 and phases 18 and 19 on 2026-11-13 (phase 15 is a plan on hold, not in this repository). Phase 16 asks
+phase 17 on 2026-11-01, phases 18 and 19 on 2026-11-13 and phase 20 on 2026-12-11 (phase 15 is a plan on hold, not in
+this repository). Phase 16 asks
 which rows of a query deserve the expensive answer and replays the answers collected in phases 2–6; phase 17 asks the same on a
 real join, arXiv papers and their citations; phase 18 tries another kind of confidence sequence for labelling until a requirement
 is met and measures the Monte Carlo error of phases 16–17; phase 19 repeats phase 17 on a second join, product reviews and
-their helpful votes.
+their helpful votes; phase 20 tests these results on IBM's DecideBench, against the engine built for it.
 Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
@@ -19,7 +20,7 @@ was collected. Results added after seeing the data are marked as post hoc.
 
 ## Summary
 
-**Spending labels by the query (phases 16–19)**
+**Spending labels by the query (phases 16–20)**
 
 - **Row accuracy says little about the final answer.** With 91% of the movie reviews right, Jev's share of positive
   reviews is 5.9 points low, a quarter of the movies are off by more than 10 points, and the bias differs by movie,
@@ -48,6 +49,16 @@ was collected. Results added after seeing the data are marked as post hoc.
 - **These readings are not simulation noise.** Resampled within their own Monte Carlo error, every verdict of phases
   16, 17 and 19 holds in at least 96% of the resamples except one, which moves between "gain in validity" and "pays off",
   both in favour of the query-aware design (phases 18–19).
+- **On an outside benchmark, the engine's own model-based counts rarely keep their 95% promise.** On IBM's DecideBench,
+  at its engine's budget of 200 labels per atom, DecideSQL's intervals for per-group counts meet the coverage line on 10
+  of 108 count queries; design-based intervals from the same labels meet it on 74–88. They fail where a group has only a
+  few positives, as on the small vehicle tier (phase 20).
+- **A third join, five models, the same answer for the vote-weighted share.** On 1,934 product reviews weighted by their
+  helpful votes, only the query-aware design covers the vote-weighted share of 4–5 star reviews, with each of three IBM
+  decision models, Jev and Kev-0.8B; the others cover 10–25%. Per review year it holds with one model of five (phase 20).
+- **LLM labels do not replace people's.** Intervals built on the labels of 14 recorded LLM labellers, including a
+  three-vendor panel, cover the answers people entered on at most 4 of the 3–9 queries per domain where they cover the
+  LLM's own (phase 20).
 
 **Open models (phases 6–14)**
 
@@ -1439,6 +1450,111 @@ the labels beyond the votes, on citations up to 6%, and in neither phase did it 
 Cost: Jev $0.33 for 20,000 reviews (official API, 7.8 million input tokens); Kev-0.8B 14 minutes, free; the data, 171
 MB, from Hugging Face. Machine time of the run: 1 minute for 240 settings × 2,000 draws with 14 processes.
 
+### Phase 20: does the evidence hold on an outside benchmark?
+
+On 1 December 2026 IBM published DecideBench, a benchmark of semantic SQL queries whose answers people entered, and
+DecideSQL, an engine that answers aggregates from a decision model's calibrated probabilities with intervals that treat
+decisions as independent. This phase replays DecideBench's recorded decisions of three open decision models
+(pplx-decider, pplx-decider-flash, elephant-1) to ask three questions. Does phases 17 and 19's result hold on a third
+join with other models? On the benchmark's own aggregates, whose 95% intervals keep their promise at the engine's own
+budget? Can an LLM's labels replace people's? Criteria: [protocol/p20.txt](protocol/p20.txt), frozen before any design
+was run on real labels; it lists where the run differs from the [plan](protocol/p20_plan.md).
+
+**Data.**
+- DecideBench (the study's package and data release v1.0, Apache-2.0). Vehicle complaints to NHTSA, 2020–2024, with the
+  complaint form as the truth (fire, crash, injury, towed); critic reviews from Rotten Tomatoes (fresh or rotten); Amazon
+  Electronics reviews (4–5 stars, 1–2 stars). The decision models are recorded on the small tier of every domain (5,968
+  complaints, 9,800 critic reviews, 9,460 product reviews) and on the large tier of vehicles only (80,583 complaints). A
+  vehicle, movie or product has a median of 3–4 texts. Movies and products were rebuilt with DecideBench's own rules;
+  every text matches the hashes DecideSQL publishes.
+- Third join: the 1,934 small-tier product reviews with at least one helpful vote, 21,942 votes. The most-voted 1% carry
+  66% of them, one review 29%. Jev (official API) and Kev-0.8B (local) answered the same reviews.
+
+**Queries and designs.**
+- Third join: the vote-weighted share of 4–5 star reviews, overall and per review year (10 groups), and the unweighted
+  share as control. Designs as in phase 19, at budgets of 50–1,600 labels, compared at 200.
+- The benchmark's own aggregates: its 36 count-per-group instances (template T6, such as fire complaints per make), the
+  share per vehicle, movie or product, its HAVING instances (T7, such as vehicles with at least 2 fire complaints) and
+  the 60% verdict per movie. The designs are uniform, model confidence, group key, query-aware, and the study's own
+  calibration sample (40 labels from each fifth of the model's probability). DecideSQL's answer is computed on the
+  study's sample: a Platt map, labelled texts at their labels, intervals ±1.96 standard deviations under independence.
+  All are compared at the study's budget, 200 labels per atom.
+- LLM labels: the same queries with the labels replaced by an LLM's: the study's three-vendor text reference, or one
+  of 13 recorded LLM variants.
+
+**Result: at its own budget DecideSQL's count intervals rarely keep their 95% promise; design-based intervals from the
+same labels usually do, except for rare events in small groups. On a third join the query-aware design is again the only
+one whose intervals cover the vote-weighted answer, with five different models. LLM labels do not replace human ones.**
+
+![Share of the benchmark's queries whose intervals meet the coverage line](report/figures/p20_validity.en.png)
+
+*Share of queries × 3 decision models whose 95% intervals meet the coverage line (on average ≥ 93%, worst tenth ≥ 90%)
+at the study's budget (counts) or at 5% of the tier (shares per root).*
+
+![Coverage by the number of true positives in a group](report/figures/p20_bycount.en.png)
+
+*Coverage of the 95% intervals at the same budgets, by how many texts of the group are truly positive; all tiers and
+models pooled. DecideSQL's interval falls short as the group's count grows.*
+
+- **The engine's own counts miss.** With 200 labels per atom, DecideSQL's intervals for per-group counts meet the
+  coverage line on 10 of 108 count queries, all on products. On the 80,583 vehicle complaints they cover 78–88% of the
+  makes on average and 27–43% in the worst tenth; per movie genre, where a group holds hundreds of reviews, 47–75%. They
+  cover 98% of the groups without a positive and 67% of those with more than ten: the calibration error adds up within a
+  group, while the interval assumes the errors cancel.
+- **Design-based intervals from the same 200 labels mostly hold, except for rare events in small groups.** Uniform,
+  model-confidence, group-key and the study's sample meet the line on 74–88 of the 108. On the small vehicle tier (5,968
+  complaints, 80 makes, fires in a few percent) no design meets it on most instances. A group with one or two positives
+  gets an interval that collapses when none of them is drawn, and more labels do not fix that.
+- **The query-aware design pays off where it is valid, but is valid less often.** It meets the coverage line on 68 of
+  the 108 count queries: every movie and product query, 27 of 36 on large-tier vehicles, 5 of 36 on small-tier vehicles.
+  It pays off on 41 of them, where every design that meets the line needs at least 1.5× its labels, and not on 27. On
+  shares per vehicle, movie or product it pays off on 19 of 33.
+- **Third join: label the reviews by their votes.** For the vote-weighted share, the designs that ignore the votes cover
+  the truth only 10–25% of the time and would need 7.5–9.7× the labels; the query-aware design covers 94–96% with each
+  of the five models. Per review year it meets the coverage line with pplx-decider only (93.8%, worst tenth 90.3%). With
+  the other four it misses the worst tenth (86–89%), as does every other design. The vote count alone needs 0.95–1.80×
+  the query-aware design's labels.
+- **One review carries the models' error.** The second most-voted review (16% of all votes) has 1–3 stars, and all five
+  models call it positive (P(yes) .75–.99). Counted without labels, their answers overstate the vote-weighted share
+  (64.9%) by 6–17 points, almost all of it from the 1% most-voted reviews. The vote-weighted error rate is 12 points above
+  the plain one for every model, but with this much weight on a few reviews the test stays above its bar (p = .08–.11).
+- **HAVING answers read from the intervals are honest, and DecideSQL's decide more groups.** Reading T7 from the
+  per-group intervals, the wrong answers among the groups an interval decides are at most 3.4% for the design-based
+  intervals and 2.5% for DecideSQL's. At the study's budget the design-based intervals decide 32–76% of the groups,
+  DecideSQL's 80–98%. DecideSQL's own late rule, which decides every group, is wrong on 0.7–9.1% of them (on large-tier
+  vehicles 18–43% of the number of true members).
+- **Labelling until settled still pays off for a verdict.** For "at least 60% positive" per movie, betting confidence
+  sequences settle the 500 movies with 3,224–3,295 labels and 0.04 wrong movies per draw. The fixed designs need 2.4–3.0×
+  the labels for the same error, and DecideSQL's answer gets 18–43 movies wrong at every budget up to 1,960.
+- **LLM labels do not replace people's.** With 20% of the texts labelled by an LLM, the intervals that cover the LLM's own
+  answers also cover the human ones on 0 of 3–5 movie queries and 0–4 of 6–9 product queries, for every one of 14
+  labellers including the three-vendor panel. On vehicles the intervals fail even against the LLM's own answers.
+- **Against the expectations written before the run.** As expected: the query-aware design gains on the vote-weighted
+  share with every model, DecideSQL's intervals miss on every large-tier vehicle query, labelling until settled pays off,
+  and no LLM labeller suffices. Not as expected: the design-based intervals fail on the small vehicle tier; the
+  query-aware design is less often valid than uniform sampling; it misses per review year with four of five models; and
+  DecideSQL's intervals are valid on half of the per-root shares and honest on HAVING.
+
+![Labels needed by each design on the third join](report/figures/p20_reuse.en.png)
+
+*Labels each design needs to reach the query-aware design's error at 200 labels (10× = every review). Hollow: the
+design's 95% intervals miss the coverage line at 200 labels.*
+
+![LLM labellers](report/figures/p20_labellers.en.png)
+
+*For each labeller and domain: of the queries whose intervals, built on the LLM's labels, cover the LLM's own answers,
+how many also cover the human answers (20% of the texts labelled; n/a: fewer than 3 such queries).*
+
+**What it means for `kevdb`.** Model-based counts need a design-based check: on this benchmark their errors were smaller
+than the query-aware design's on 86 of 108 count queries at the same labels, but their intervals rarely held. Keep passing a join's count as the weight. The
+per-group t-interval that `kevdb.allocation` shares with phases 16–19 needs a guard for groups with few positives, such as
+an exact or betting interval; until then its intervals for rare events in small groups should not be trusted. An LLM's
+labels are not a substitute for people's.
+
+Cost: Jev $0.036 for 1,934 reviews (official API, 0.86 million input tokens); Kev-0.8B 82 s, free; downloads: DecideBench's
+177 MB archive, its code and DecideSQL's (10 MB), and the first 153 MB of the 22.6 GB Electronics file. Machine time of the
+run: 53 minutes for 7,451 settings × 2,000 draws with 14 processes.
+
 ## Limitations
 
 - Two datasets and one LLM as upper model. The published systems' times and costs were measured in 2025 with Gemini 2.5
@@ -1517,6 +1633,16 @@ MB, from Hugging Face. Machine time of the run: 1 minute for 240 settings × 2,0
   two joins differ in more than the weight; with one join showing more errors on the most-reused records and one not,
   which data show the pattern is open. The population is 20,000 of the 109,373 reviews with a vote. The dataset states no
   license, so it is used locally and not redistributed.
+- Phase 20: DecideBench recorded the decision models at the larger tier for vehicles only, so the third join (1,934
+  reviews) and the movie verdict run on the small tier; tier sizes and budgets differ from the plan. The study's code was
+  not run: its builders and DecideSQL's calibration and aggregates were ported and checked against DecideSQL's own
+  functions on simulated inputs. DecideSQL's answer is computed on the study's sample only, with its default interval.
+  The per-group intervals of phases 16–19 under-cover groups with few positives (GMC's 316 small-tier complaints, one of
+  them a fire, are covered 56–80% of the time at 20% labelled, depending on the decision model); the estimator was kept
+  as pre-registered and the failure is reported.
+  The third join's population is a sample of Electronics (DecideBench samples products by their number of reviews), and
+  one review carries 29% of the votes. The decision models may have seen these public reviews in training. The Amazon
+  data state no license and are used locally only.
 - Phase 9: 128 reviews of one movie and one pair of opposite questions; the truth is the critics' overall verdict, not the
   text's sentiment, so no form reaches a high F1. Pairs are not independent, so intervals resample reviews. Kev-4B ran one
   question and one k. Times measured once. Packing with the second review kept in the state (phase 8's S) was not tested,
@@ -1603,6 +1729,14 @@ The primary analysis, success criteria and stopping rules of each phase were wri
   20-review cost probe ran before the standard was written; its answers were not looked at. In the rehearsal on simulated
   labels, the query-aware design with Kev-0.8B missed the coverage line per year (92.5%, worst tenth 89.6%); the standard
   was not changed, and protocol/p19.txt discloses it.
+- Phase 20 ran without deviation after its freeze: in one go, no unanswered request (Jev and Kev-0.8B answered all 1,934
+  reviews). Before the freeze it differed from its plan: DecideBench has no larger-tier recordings for movies and products,
+  so the third join and the movie verdict run on the small tier; HAVING is read from the count and share intervals
+  instead of sequential designs and the study's selection rules, which its code applies to set queries only. The
+  rehearsal on simulated labels settled four rules: the study's sample draws a fixed number per fifth (drawn
+  independently it was identical to the uniform design); the "valid from" budgets and coverage by count were added;
+  the LLM reading moved to 20% of the tier, among queries where the intervals cover the LLM's own answers; every tier
+  runs 2,000 draws. protocol/p20.txt records all of them.
 - The follow-up's size was set by the remaining balance. OpenRouter reserves credit per in-flight request based on its
   output limit and rejects concurrent requests when the balance is low, so collection took three runs (lower output
   limit, less concurrency, waiting after rejections); no answer was analysed between them.
@@ -1719,10 +1853,22 @@ P7_NO_REPORT=1 ./experiments/database/p7_run.sh --model kev-0.8b && P7_MODEL=kev
 ./experiments/database/p19_run.sh --rehearsal                     # optional: the whole run on simulated labels
 ./experiments/database/p19_run.sh                                 # about a minute with 14 processes; out/database/p19/report.txt
 .venv/bin/python experiments/database/p19_figures.py              # the two figures, into report/figures/
+
+# Phase 20: an outside benchmark (IBM's DecideBench and DecideSQL). Needs TYPESAFE_API_KEY, and Kev-0.8B from phase 7
+./experiments/database/p20_fetch.sh                               # DecideBench's code and 177 MB data release, DecideSQL's code, and the first 153 MB of Electronics.jsonl, each checked by SHA-256
+.venv/bin/python experiments/database/p20_data.py build           # rebuilds Movies (from the Rotten Tomatoes files fetch.sh downloads) and Products, checks them against DecideSQL's text hashes, reads the recordings
+.venv/bin/python experiments/database/p20_data.py inventory       # structure only, no label
+.venv/bin/python experiments/database/p20_methods.py check experiments/database/data/p20/decide-sql/src/decide_sql   # the ports against DecideSQL's own functions
+.venv/bin/python experiments/database/p20_collect.py run jev      # official Jev API, under a minute and $0.04
+.venv/bin/python experiments/database/p20_collect.py run kev-0.8b # about 1.5 min, free; start ./scripts/open_models.sh serve kev-0.8b first
+./experiments/database/p20_run.sh --rehearsal                     # optional: the whole run on simulated labels (P20_REPS=200 for a quick one)
+./experiments/database/p20_run.sh                                 # about 53 min with 14 processes; out/database/p20/report.txt
+.venv/bin/python experiments/database/p20_figures.py              # the four figures, into report/figures/
 ```
 
 The actual cost of running everything: Jev about $3.4 (plus $0.45 for phase 6, $0.03 for phase 7, $1.29 for phase 8,
-$1.31 for phase 9, $0.62 for phase 17 and $0.33 for phase 19; phases 10–16 and 18 used no paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
+$1.31 for phase 9, $0.62 for phase 17, $0.33 for phase 19 and $0.04 for phase 20; phases 10–16 and 18 used no paid
+service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
 `report.txt` or similarly named text file per phase.
 
 ## Report

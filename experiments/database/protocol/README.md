@@ -27,6 +27,8 @@ stopping rules written before the run, followed by notes on deviations appended 
 | `p17_plan.md` | phase 17 plan, with the check of earlier work. `p17.txt` prevails on criteria |
 | `p18.txt` | can betting confidence sequences let the model's probabilities save labels when labelling until a requirement is met, and how much of phases 16–17 is Monte Carlo noise? (written and frozen 2026-11-13 before the betting designs were run on real labels, then run; the post-hoc Monte Carlo part is disclosed in it; the freeze block and the execution record are appended at its end) |
 | `p19.txt` | does labelling the records a join reuses most pay off on a second real join, Amazon reviews and their helpful votes? (written 2026-11-13 before any model answer was collected, frozen before any design was run on real labels, then run; the freeze block and the execution record are appended at its end) |
+| `p20.txt` | an outside benchmark: on IBM's DecideBench, a third real join with three other decision models, design-based intervals against DecideSQL's model-based answers on the benchmark's own aggregates, and LLM labels in place of people's (written 2026-12-11 before any model answer was collected, frozen before any design was run on real labels, then run; the deviations from the plan, the freeze block and the execution record are in it) |
+| `p20_plan.md` | phase 20 plan, with the check of earlier work (Kim 2026, the two IBM papers and later work). `p20.txt` prevails on criteria |
 
 ## Paths and checksums
 

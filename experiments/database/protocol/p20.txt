@@ -1,0 +1,285 @@
+2026-12-11T12:35:57Z  written before any phase 20 model answer was collected and before any design was run on real labels. Status: the standard of phase 20, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes. Where it differs from p20_plan.md, this file prevails (DEVIATIONS FROM THE PLAN below).
+
+Phase 20: an outside benchmark. Do the verdicts of phases 16-19 hold on IBM's DecideBench, against the engine built for it (DecideSQL)?
+
+The owner's instruction (2026-12-11), on p20_plan.md's three decisions (scope A and B main with C secondary; the three downloads; the
+optional Jev spend of about $0.3, capped at $0.50): "Approved, go ahead with all three!"
+
+QUESTIONS
+A (main) A third real join with other models: on product reviews weighted by their helpful votes, do phases 17 and 19's verdicts hold
+  with three decision models other than Jev and Kev-0.8B?
+B (main) On DecideBench's own aggregates, at the same number of labels: do the design-based intervals of phases 16-18 keep the coverage
+  line, does DecideSQL's model-based answer (calibrated probabilities, decisions treated as independent), and which labels pay off?
+C (secondary) Who can label: with an LLM's labels in place of people's, do the intervals still cover the answers people entered?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- The two IBM papers (Hassanzadeh, Vu, Subramanian: arXiv 2612.00949 with DecideBench, and 2612.00962, DecideSQL), read in full on
+  2026-12-03 and 2026-12-11, including the decision models' accuracy against the gold, the calibration tables, the error of the T7
+  HAVING template on Vehicles tier M (tuned .425, late .315, as-is .305 with 200 labels per atom), DecideSQL's count intervals (95%
+  intervals contain the reference count in 92% of groups; expected errors optimistic by 1.22-1.33x) and a random effect per answer with
+  a standard deviation of 0.7-1.8.
+- The downloads (2026-12-11 12:20-12:22Z, experiments/database/p20_fetch.sh) and an inventory of their structure (12:23-12:34Z,
+  p20_data.py build and inventory), without any comparison of a model's answer with a label:
+  * The archive holds the three decision models' decisions on Vehicles tiers S and M, Movies tier S and Products tier S only; Movies
+    and Products have no recordings at tier M (p20_plan.md assumed they had).
+  * Products and Movies rebuilt with DecideBench's builders (ported) from the Electronics head (SHA-256 68528fed...) and the Rotten
+    Tomatoes files already on disk (the SHA-256 DecideBench names): all 9,460 and 9,800 tier-S texts match decide-sql's text hashes.
+  * Vehicles S 5,968 complaints on 300 vehicles (80 makes), Vehicles M 80,583 on 3,000 (198 makes), Movies S 9,800 reviews on 500 movies,
+    Products S 9,460 reviews on 1,250 products; texts per root: median 3-4 in every tier, maximum 848, 1,124, 347, 453.
+  * Products S: 1,934 reviews with >= 1 helpful vote, 21,942 votes; the top 1% carry 66%, the top 10% 84%, one review 6,386 votes (29%);
+    vote strata 1 / 2-4 / 5-19 / 20-99 / >= 100: 1,047 / 534 / 261 / 74 / 18 reviews; voted reviews per year 2006-2023: 3, 11, 30, 12,
+    10, 43, 45, 81, 122, 145, 190, 204, 170, 242, 212, 189, 197, 28. No rating was read.
+  * Every decision model answers every text of every tier; the recorded LLM variants answer 99.5-100% of the tier-S texts, except
+    llama-3.1-405b's verbal variant on Movies (0.7%).
+  * Movies S shares 5 reviews with phase 16's D1 (by review id). DecideBench's only reuse: the genre queries count a review once per
+    genre of its movie (1.86 times on average, at most 5).
+
+DATA (experiments/database/p20_fetch.sh, p20_data.py; data/p20 is not committed)
+DecideBench: decidesql/decide-study at commit 13ce686 (v1.0 plus the paper's appendices) with its data archive v1.0 (SHA-256 69d2dae6...,
+every file checked against the package's MANIFEST.sha256); decide-sql (IBM-Labs) at commit 6b1bd79. Human labels: the complaint form
+(Vehicles: fire, crash, injury, towed), the critic's fresh/rotten verdict (Movies: positive), the reviewer's stars (Products: positive =
+4-5, negative = 1-2). Cheap models: pplx-decider-v1.2 (pplx), pplx-decider-flash-v1.2 (flash), elephant-1 (elephant), DecideBench's
+recorded raw P(yes) (packed decisions; the last record per decision by time). Texts are not redistributed; the study's code is not run:
+its builders and DecideSQL's calibration and aggregates are ported, and the port is checked against decide-sql's own functions on
+simulated inputs before the freeze.
+Folds: parity of the first hex digit of sha256("p20|<domain>|<item_id>"). Score bins: phase 16's edges (.1, .3, .7, .9) on the cheap
+model's probability.
+
+PART A: a third real join
+P: the tier-S product reviews with >= 1 helpful vote (1,934). y = 1 if the reviewer's rating is 4 or 5. Weight = helpful votes. Year =
+the review's UTC year, grouped so that every group has at least 140 reviews (consecutive years pooled from the earliest; a last group under
+140 joins the one before): 2006-2012, 2013-2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022-2023.
+Cheap models: pplx, flash, elephant (their recorded answers to DecideBench's question on the reviewer's stars); and, collected for this
+phase by experiments/database/p20_collect.py: Jev (official API, jev-1.13.0, cost capped at $0.10 by the script) and Kev-0.8B (local).
+One request per review; state {"title", "review"}: DecideBench's cleaned title (its builder drops titles Amazon generated from the rating,
+such as "Five Stars") and body cut at 2,000 characters; phase 19's question, verbatim: "Would the author of this review rate the product
+4 or 5 stars out of 5?"; p = P(yes); the rating is never sent. Reviews without an answer after retries are left out and reported.
+Queries (h = .01 for every output):
+A1  vote-weighted share of 4-5 star reviews (1 output): a_i = votes_i / sum of votes.
+A2  the same per year group (10 outputs): a_ik = votes_i / sum of votes in group k.
+A3  unweighted share over P (1 output; the control: QU = U and QC = C by construction).
+Budgets (reviews labelled): 50, 100, 200, 400, 800, 1,600; B* = 200.
+Designs, estimator, intervals, metrics: phase 19's, unchanged (p17_methods): U; C; G (two-stage, group key only: A1 and A3 aG = 1/N, A2
+1/n of the group; cells: score bin x the group key); QU; QC (primary). 2,000 replications; U1, U2 from Generator(PCG64(SeedSequence(
+[20261211, 1, r]))), the same for every cheap model. Loss, labels needed (phase 17's finite-population rule), coverage line (mean >= .93,
+10th percentile >= .90; one output: the mean only).
+Readings, as phase 19, per cheap model on A1 and A2 (P = QC; prior designs U, C, G): "pays off" if QC meets the coverage line and every
+prior design that meets it needs at least 1.5x its labels; "gain in validity" if QC meets it and no prior design does; otherwise "does not
+pay off" ("not reliable" if QC misses the line). Beside it: QU's labels needed, A3 as the check, and phase 18's Monte Carlo resampling of
+every verdict. Primary: pplx, flash, elephant; secondary: S1 Jev, S2 Kev-0.8B.
+Errors against reuse (one test per cheap model): wrong if (p >= .5) != y; error rate by vote stratum (1, 2-4, 5-19, 20-99, >= 100);
+d = sum_P votes_i e_i / sum_P votes_i - mean_P e_i, p-value from 1,000 permutations of the votes (numpy default_rng(20261211)); "related to
+reuse" if p < .01. Propagation: the model-only answers (mean probability; yes/no at .5) of A1-A3 against the truth; on A1 the part of the
+error carried by the 1% most-voted reviews.
+
+PART B: the benchmark's aggregates
+Tiers: Vehicles S and M, Movies S, Products S; cheap models pplx, flash, elephant, each separately. A query's population is every text of
+the tier (its atom's labels and probabilities); its outputs read only the texts of their lineage (DecideBench's instance lineage, run on
+the tier's tables). Random numbers per tier: SeedSequence([20261211, d, r]), d = 2 Vehicles S, 3 Vehicles M, 4 Movies S, 5 Products S;
+common across designs, cheap models and queries of a tier.
+Budgets per tier: round(f N) for f = .25%, .5%, 1%, 2%, 5%, 10%, 20%, and 200 (the study's labels per atom), which replaces a grid point
+within 10% of it: Vehicles S 15, 30, 60, 119, 200, 298, 597, 1,194; Vehicles M 200, 403, 806, 1,612, 4,029, 8,058, 16,117; Movies S 25,
+49, 98, 200, 490, 980, 1,960; Products S 24, 47, 95, 200, 473, 946, 1,892.
+B1 (counts per group, template T6): the T6 instances with recordings: Vehicles S V6.01-V6.12, Vehicles M V6.01-V6.12, Movies S M6.01-
+   M6.04, Products S P6.01-P6.08 (36). M6.05-M6.08 count the complements of M6.01-M6.04 (negative = not positive) and give identical
+   design-based and DecideSQL answers, so they are not run. Output k: group k's count, estimated as its share (a_ik = 1/n_k for every text
+   i of group k's lineage; a text can be in several groups in M6.01 and M6.02). h_k = max(.01, .25 theta_k), theta_k the true share
+   (phase 16's Q6 rule). B* = 200.
+B2 (share per root): per vehicle and atom (Vehicles S and M, 4 queries each), per movie (Movies S), per product and atom (Products S, 2):
+   11 queries; a_ik = 1/n_root; h = .10. B* = 5% of the tier (298, 4,029, 490, 473).
+B3 (HAVING, template T7, Vehicles S and M: V7.01-V7.12 each, 24 instances): read from the same draws, at B1's per-make outputs (V7.03,
+   V7.06, V7.09, V7.12 from V6.01, V6.04, V6.07, V6.10) and B2's per-vehicle outputs (the other eight), at B1's and B2's B*.
+B4 (the 60% verdict per movie, Movies S): B2's per-movie query, read as phase 16's Q5 (band [.55, .65]), and phase 18's betting sequences.
+Designs (B1, B2), with phase 16's cross-fitted difference estimator and Student's t intervals with its df rule (p16_methods, unchanged):
+  U    uniform.
+  C    u_i = sqrt(p_i (1 - p_i)).
+  G    two-stage (pilot .3), phase 17's G: aG = the query's influence, hG = .01 on B1 and .10 on B2; cells: score bin x group key (B1 the
+       group; M6.01 and M6.02 the movie's genre set; B2 the root).
+  QC   (primary) u_i = sqrt(sum_k a_ik^2 p_i (1 - p_i) / h_k^2), h_k from the model on B1: max(.01, .25 mean of p over group k's lineage);
+       .10 on B2. Water-filling and mixture as phase 17 (capped rows labelled with certainty).
+  S    the study's calibration sample used as a design: B // 5 texts drawn without replacement from each fifth of the tier ordered by the
+       model's probability (decide-sql's stratified_sample; the B // 5 with the smallest U1), pi_i = (B // 5) / N_s, N_s the size of i's
+       fifth, with the same estimator (its variance formula is that of independent draws, slightly conservative for draws of fixed size).
+  MB   DecideSQL's answer, on S's labelled texts in each replication: a Platt map q = sigmoid(a logit p + b) fit on them with weights 1/pi
+       (decide-sql's calibration.platt: logistic loss + a^2/2, logit clipped at 1e-4; if the labels have one class only, q = their weighted
+       mean, as the study's metrics.fit_map); labelled texts take their labels (v = y), the others v = q; group k's count sum v over its
+       lineage, its interval count +- 1.96 sqrt(sum over unlabelled q (1 - q)) (DecideSQL's p_count +- 1.96 sqrt(p_var)); both divided by
+       n_k and clipped to [0, 1].
+Metrics: per output bias, RMSE, coverage, half-width; loss = mean over outputs of (error / h_k)^2; labels needed (phase 17's rule); the
+coverage line. 2,000 replications. QC's and G's inclusion probabilities are computed without phase 17's dense rows x outputs
+intermediate (p20_methods.static_pi_light, two_stage_G_light: the same numbers, tested against phase 17's functions).
+Readings:
+  B1, B2: per query and cheap model at B*, QC primary, prior designs U, C, G, S, phase 19's four readings. MB "valid" on a query if it meets
+    the coverage line at B*; MB's labels needed for QC's loss reported beside it. Beside them, for every design and MB, "valid from": the
+    smallest budget of the grid from which it meets the coverage line at that budget and every larger one. Summaries per tier: the count
+    of each reading, MB's valid queries, median multiples, median valid-from budgets. Diagnostic: coverage at B* by the group's true
+    number of positives (0, 1-3, 4-10, more than 10), pooled over the tier's queries.
+  B3: an interval [lo, hi] for a group's share decides membership if n lo > k - 1 (member) or n hi < k (not a member); otherwise the group
+    is undecided. For U, C, G, QC, S and MB's interval: share of groups decided, wrong answers among decided. MB-late (DecideSQL's late
+    rule: member iff P(count >= k) > .5 with decisions independent, labelled texts at their labels; exact Poisson-binomial tail):
+    wrong answers among all groups. An interval answer is "honest" on an instance if its wrong answers are at most 5% of the groups it
+    decides (each decision rests on a 95% interval).
+  B4: BET0 and BETX (p18_methods.betting, rule "verdict", alpha .05) per movie, rows labelled in increasing U1 of Movies S's stream
+    (paired with the fixed designs), 2,000 replications, each cheap model. Fixed designs: B2's per-movie cells, wrong movies as phase 16's
+    Q5 (true share >= .65 and estimate < .60, or true share < .55 and estimate >= .60); MB by its estimate. Reading as phase 18's secondary:
+    BETX "pays off" if it meets the coverage line at stopping and every fixed design that meets the coverage line at B2's B* (490) needs at
+    least 1.5x BETX's labels to reach BETX's expected wrong movies + .1 (labels needed by phase 17's rule on the wrong-movies curve);
+    "gain in validity" if BETX meets the line and no fixed design does; "not reliable" if BETX misses it; otherwise "does not pay off".
+    MB's wrong movies at each budget beside it.
+
+PART C (secondary): LLM labels
+Tier S, B1's 24 and B2's 7 queries, designs U and QC at B* and at 20%, cheap model pplx. The labels the designs draw are replaced by a
+labeller's: the text reference (the study's three-vendor LLM panel; final label yes = 1, no, silent and ambiguous = 0; as a check,
+ambiguous = 1), or a recorded LLM variant that answers >= 98% of the tier's texts (its yes/no answer; a missing answer counts as no).
+Truths: the answers people entered (human) and the labeller's own. Reading, at 20% of the tier: among the domain's queries on which U and
+QC with the labeller's labels meet the coverage line against the labeller's own answers (where the intervals work at all), a labeller
+"suffices" if they also meet it against the human answers on at least 90%; "not assessable" on fewer than 3 such queries. The same at B*
+beside it.
+
+EXPECTATIONS (written now, so that they can be wrong)
+A: QC pays off or gains in validity on A1 and A2 with each of pplx, flash and elephant (the votes are more concentrated than phase 19's:
+   top 1% 66% against 34%); QU within 1.4x of QC; A3 identical by construction; the models' errors differ by vote stratum, direction not
+   predicted. S1, S2: the same verdicts.
+B1: MB misses the coverage line on at least 9 of the 12 Vehicles M instances with each cheap model, and on some tier-S instances. The
+   design-based designs meet it on at least 90% of the instances. QC pays off or gains in validity on fewer than half of the instances
+   (phase 16's Q6: per-category shares did not pay off).
+B2: QC and G pay off against U, C and S on most queries (phase 16's Q2); MB misses the coverage line on every query.
+B3: every design-based answer is honest on every instance; MB's interval is not honest on most Vehicles M instances; MB-late gets at least
+   10% of the groups wrong on most Vehicles M instances at B*.
+B4: BETX pays off with each cheap model (phases 17-18 on phase 16's movies).
+C: no labeller suffices on at least two of the three domains; the miss is largest on Vehicles, where the form and the narrative disagree
+   most.
+
+DEVIATIONS FROM THE PLAN (p20_plan.md, 2026-12-11), decided before any design was run on labels
+1. Part A runs on Products tier S (1,934 voted reviews) instead of tier M, the only tier where DecideBench recorded the decision models on
+   products; budgets scaled to it (50-1,600, B* = 200 instead of 100-8,000 and 1,000). B4 runs on Movies tier S for the same reason.
+2. B3 is read from B1 and B2's draws as certified memberships, not run with sequential designs and the study's three selection rules: an
+   exact HAVING answer with a sequential design labels nearly every text of the groups below the threshold, and the study's code applies
+   its three rules to set queries only (study/decide/escalate.py), which the plan put out of scope.
+3. B1 uses the study's own budget (200 labels per atom) as B*, not 1% of the tier; B1 and B2 add the tier's whole grid.
+4. MB is computed on S's labels only (the study's protocol at every budget), not also on U's.
+5. Part C's check counts ambiguous as yes instead of dropping the ambiguous texts, so that the population stays the same.
+6. DecideBench's only reuse is milder than "none" (p20_plan.md section 2): the genre queries count a review 1.86 times on average.
+
+RULES
+Answers entered by people are the truth; the LLM panel is never the truth (in part C it is the labeller under test). A design may use the
+structured columns, the cheap model's answers and the labels it has drawn. No accuracy or other comparison of a model's answers with the
+labels is computed before the freeze; the rehearsal runs on labels simulated from pplx's answers with a planted random effect per root
+(p20_data.simulate). Jev only through the official API. Scripts: experiments/database/p20_fetch.sh, p20_data.py, p20_collect.py,
+p20_methods.py, p20_run.py, p20_report.py, p20_run.sh, tests/test_p20.py; phases 16-18's methods are imported unchanged. Outputs in
+out/database/p20 (rehearsal in out/database/p20_rehearsal). Bugs found after the freeze are fixed, recorded below as deviations, and
+every affected cell is run again; analyses added after seeing results are labelled post hoc. Timestamps come from date. The run is
+detached from the session; no shell script is edited while it runs.
+
+2026-12-11T13:05:29Z  Before the run: the collection, the rehearsal with a failure drill, the changes it settled, and the checksums of every script and input. Written before any phase 20 design, estimate, interval or accuracy was computed on real labels. With this block the standard is frozen: nothing above it changes.
+
+Collection (p20_collect.py, on data/p20/built/products_s_voted_texts.jsonl): Jev on the official API 12:37:39-12:38:18Z, 1,934 reviews
+(1,932 distinct requests), 0 without an answer, jev-1.13.0, 862,676 input tokens, $0.0362 (phase 20's whole spend); its first attempt,
+inside the command sandbox, could not read the key and made no call. Kev-0.8B locally 12:39:00-12:40:22Z, 1,934 reviews, 0 without an
+answer, free; its server (scripts/open_models.sh, inside its own macOS sandbox) ran outside the command sandbox, which refuses a nested
+sandbox, and was stopped afterwards. P = all 1,934 reviews.
+Ports: p20_methods.py check, against decide-sql's own calibration.platt, stratified_sample and lineage.pb_tail on 200 simulated inputs:
+0 mismatches.
+Rehearsal (P20_REHEARSAL=1: labels drawn by p20_data.simulate from pplx's answers with a planted random effect per root; out/database/
+p20_rehearsal), 200 replications per cell to save time: first run 12:49:06Z; failure drill: the process group was stopped at 12:51:44Z
+after 627 cells; no partial file was left and all 627 summaries were complete; the restart at 12:51:54Z skipped them, and all 7,451 cells
+finished; the analysis then failed on a scalar conversion in the propagation step (fixed: p20_report.py). It showed, on simulated labels:
+1. S was identical to U: with equal draws from five equal-size fifths every text has the same inclusion probability, and the first version
+   drew each text independently with it. S now draws B // 5 texts without replacement from each fifth, as the study does (the text of S
+   above was changed accordingly before this block).
+2. Phase 16's per-group intervals under-cover groups with few positives: a make with 179 complaints and one fire covers about a third of the
+   time under U even at 20% of the tier (the interval collapses when no positive is drawn). The estimator stays as pre-registered; added
+   before this block: the "valid from" budgets and the coverage-by-count diagnostic for B1 and B2.
+3. With labels and intervals both failing on rare atoms, part C's reading at B* would charge the labeller with the intervals' failure; the
+   reading moved to 20% of the tier, among the queries where the intervals cover the labeller's own answers (text above changed).
+4. Vehicles M's heaviest cell takes about a minute at 2,000 replications, so every tier runs 2,000 (the 1,000 of the first text dropped).
+The second rehearsal, after these changes, 12:57:40-13:02:54Z: 7,451 cells x 200 replications in 307 s with 14 processes (outside the
+command sandbox, which refuses a process pool), then the analysis without error. On the simulated labels (they say nothing about the real
+results): QC covers A1 and A2 for some cheap models and not others (the simulation makes the models confidently wrong on much-voted
+reviews, which the uncertainty factor samples less; QU covers); MB never meets the coverage line on Vehicles B1 and its coverage falls
+with the group's count; BETX pays off on B4. The offline tests (tests/test_p20.py, 12; with tests 16-19 and allocation, 114) pass.
+
+Formal run: ./experiments/database/p20_run.sh, detached from the session, outputs in out/database/p20 (about 50 minutes with 14
+processes, 2,000 replications per cell).
+
+Scripts and inputs (sha256), frozen with this block
+5c309256d65cb6ac2b9837452fb13fd455a5e183812b324bca77383e084af22b  experiments/database/p20_fetch.sh
+27fb93eef7c14d808eceb644d5618451f606f42c42bffb1fd7c666f43be930e8  experiments/database/p20_data.py
+2752a33e992ae5b1a304a94efc437dc722380c1eb547f49815148470427823fb  experiments/database/p20_collect.py
+82aeed74995fc40657d250a80b0205c1f085d066d49ac4e145f03cd66d853962  experiments/database/p20_methods.py
+32d3f98864141d998261c7a19b6f3f49c967b8d14dda6ef3bb123ffd68b088e5  experiments/database/p20_run.py
+b720a663bdce8c13e3bf22abe4d52723605bf6e090f5ec19db3c205f59926bad  experiments/database/p20_report.py
+58eaf2b405489481edd322a61320882bfce35cc5e735d4a04a0ae4ee50676e7b  experiments/database/p20_run.sh
+7cbfec1eaf329b63a14f33115da302dfbc662c7f7d17bac1abc099492eb50251  tests/test_p20.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+d31416d3bd5576baae4f5a456ed044bc1698c27844b4223940309f0f3c8991d5  experiments/database/p18_methods.py
+10ce67dae97aa9b76c9607c6be94a65f7cd7a7ba0c18086b7bcffd5d49d39166  experiments/database/p18_mcerror.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+ea2ef8539012a764c844b959b3811cc3efd09bc302a42fc3a73ec8db8acd5e1c  experiments/database/data/p20/built/vehicles_s.parquet
+4f328c1a5500d8bd954ef28efd2bb2376e5e5bdbd3bd568c13a5ebaccffa285c  experiments/database/data/p20/built/vehicles_m.parquet
+704882a313a7569dacc407957e147da32b4135dd2f6952fbda2177b98ac16f6a  experiments/database/data/p20/built/movies_s.parquet
+0b9cb43cc984ad0bb8062d0dd919ef6f3b8bdf3ebcd7e8a8ccb838a457683438  experiments/database/data/p20/built/products_s.parquet
+c0e8b0e2677a023d151df90e42907e3cc79cf7e8b05d231c7e767f4ad5f315d9  experiments/database/data/p20/built/instances.json
+832186f33dea8a40c86f685e19bee1f5302f1d83ef7b09527056dc04e5f0ee5a  experiments/database/data/p20/built/products_s_voted_texts.jsonl
+5fbdad9fb128edaab728a6035eb0903b8196c095862388bb862ce37b8527a0bd  out/database/p20/answers.jev.jsonl
+7751c2aad69f9c1d18826e4f1b9a2f736d557423fde815d955134d1a7367cf90  out/database/p20/answers.kev-0.8b.jsonl
+79b3bb04f387961cd13699daa46c696c19b050d86259cabd5191cd8943a013b2  data/p20/built/lineage: the 80 instance lineages, sha256 of the sorted list of "path sha256"
+The downloads are checked against the SHA-256 in p20_fetch.sh; the Rotten Tomatoes files against p20_data.RT_SHA.
+
+2026-12-11T14:02:23Z  Execution record.
+Formal run: 2026-12-11 13:06:09-13:59:25Z, ./experiments/database/p20_run.sh detached (14 processes, outside the command sandbox), 7,451
+of 7,451 cells x 2,000 replications, 0 errors, 3,189 s of cells plus the analysis; results in out/database/p20 (report.txt, results.json,
+cells/). No model was called during the run; phase 20's whole spend is the collection's $0.0362 above.
+Primary readings, as the standard defines them:
+A (third real join; 1,934 reviews, 21,942 votes).
+- A1 (vote-weighted share): gain in validity with pplx, flash and elephant, and with Jev and Kev-0.8B. QC covers .936-.955; U, C and G
+  cover .098-.249 and would need 7.5-9.7x QC's labels (9.67x = every review); QU 1.80x (pplx), 1.42x (flash), 0.95x (elephant), 1.05x
+  (Jev), 1.30x (Kev-0.8B). Same verdict in 87-100% of the Monte Carlo resamples.
+- A2 (per year group): gain in validity with pplx (QC .938, 10th percentile .903; 73.0% of resamples); not reliable with flash (.930/
+  .875), elephant (.910/.863), Jev (.934/.879) and Kev-0.8B (.939/.890). U, C and G cover .53-.68 (10th percentile .15-.39); QU misses
+  too (.898-.931/.804-.871).
+- A3 (control): QC = C and QU = U as built.
+- Errors against reuse: the models are right on 92.6% (Kev-0.8B) to 94.8% (pplx) of the reviews; the vote-weighted minus plain error rate
+  is +.121 to +.130 for every model, permutation p = .075-.113: not shown to be related at .01.
+- Propagation: the model-only answers overstate A1 (truth .649) by +.06 (Jev) to +.17 (flash) as probabilities and +.15 to +.17 as
+  yes/no; the 1% most-voted reviews (20, 66% of the votes) carry almost all of it. A3's model-only answers are off by -.10 to +.02.
+B1 (T6 counts per group, B* = 200; 36 instances x 3 cheap models = 108 readings): pays off 41, does not pay off 27, not reliable 40 (31
+  of them on Vehicles S, where at 200 labels no design meets the coverage line on most instances: U 10, C 16, G 3, QC 5, S 13 of 36).
+  Coverage line at B* over the 108: U 82, C 88, G 74, S 85, QC 68, MB 10 (MB: Products 10 of 24; Vehicles S 0 of 36, Vehicles M 0 of 36,
+  Movies 0 of 12). On Vehicles M MB covers .78-.88 on average and .27-.43 in the worst tenth of the makes; on Movies' per-genre counts
+  (M6.01, M6.02) .47-.75 (worst tenth .04-.33). Coverage at B* by the group's true count, pooled: MB's falls from .98 (no positive) to
+  .67 (more than 10); U's and QC's stay at .95-1.00.
+B2 (share per root, B* = 5%; 11 queries x 3 = 33 readings): pays off 19, does not pay off 14; every design-based design meets the coverage
+  line on 31-33 of 33; MB on 18 (Vehicles S 3 of 12, Vehicles M 9 of 12, Movies 0 of 3, Products 6 of 6).
+B3 (T7 at B*, 24 instances x 3): every interval answer is honest: wrong answers among decided groups are at most .034 for the design-based
+  designs and .025 for MB's interval. The design-based intervals decide 32-76% of the groups, MB's 80-98%. MB-late is wrong on .7-9.1%
+  of the groups (on Vehicles M, 18-43% of the number of true members).
+B4 (60% verdict per movie, Movies S): BETX pays off with all three cheap models: 3,224-3,295 labels (BET0 3,418), coverage at stopping
+  .999-1.000, .035-.036 wrong movies per draw (BET0 .105); the fixed designs need 2.36-2.98x BETX's labels for its wrong movies + .1; MB
+  gets 18.5-42.7 movies wrong at every budget up to 1,960.
+C (LLM labels, at 20% of the tier): no labeller suffices on any domain. Movies: 11 do not suffice (0 of 3-5 queries where the intervals
+  cover the labeller's own answers also cover the human answers), 4 not assessable. Products: all 14 do not suffice (0-4 of 6-9).
+  Vehicles: 14 of 15 not assessable (the intervals do not even cover the labeller's own answers: rare atoms), 1 does not suffice (0 of 4).
+Expectations:
+- Held: QC gains in validity on A1 with every model; A3 identical by construction; MB misses the coverage line on every Vehicles M instance
+  with each cheap model (12 of 12), and on Vehicles S, Movies and some Products instances; every design-based answer of B3 is honest;
+  BETX pays off on B4; no LLM labeller suffices on at least two domains (none suffices on any).
+- Wrong: QC is not reliable on A2 with flash, elephant, Jev and Kev-0.8B (it gains in validity with pplx only); QU is not within 1.4x of
+  QC with pplx (1.78-1.80x) or flash on A1 (1.42x), and needs fewer labels than QC with elephant (0.90-0.95x); the errors are not shown to
+  differ by vote stratum; the design-based designs do not meet the coverage line on 90% of the B1 instances (U 82, C 88, G 74, S 85, QC 68
+  of 108; Vehicles S fails); QC pays off or gains in validity on 41 of 108 B1 readings (under half, as expected) but is less often valid
+  than U or C; on B2 QC and G pay off on 19 of 33, not on most of every tier; MB meets the coverage line on 18 of 33 B2 queries, not on
+  none; MB's interval is honest on every B3 instance, and MB-late gets at most 9.1% of the groups wrong, not 10% on most Vehicles M
+  instances; on Vehicles part C cannot be read, so "largest miss on Vehicles" is not testable.
+Post hoc (descriptive, after the readings): the second most-voted review (3,490 votes, 15.9% of all) has 1-3 stars and every model calls
+it positive (P(yes) .75-.99); the most-voted (6,386 votes, 29.1%) has 4-5 stars and every model calls it positive. The first explains
+almost all of A1's model-only error and the vote-weighted error gap.
+Result files (sha256): out/database/p20/report.txt 3b9a0b8d246fe694097c43f967f893451a92c822cb0d3f906664dd3c64d76f80, results.json
+0ed7fa2424156769101546113833ac1a31c7949207060541575ccef18a3a57f5.

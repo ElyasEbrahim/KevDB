@@ -39,6 +39,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `experiments/database/p19_fetch.sh`, answers by `p19_collect.py` (Jev $0.33); results in
   `experiments/database/README.md`, protocol and execution record in `experiments/database/protocol/p19.txt`, scripts
   `experiments/database/p19_*` and `tests/test_p19.py`.
+- Phase 20 of the database experiments, run and analysed: an outside benchmark. On IBM's DecideBench (decide-study v1.0)
+  and its recorded decisions of three open decision models, at DecideSQL's own budget of 200 labels per atom, DecideSQL's
+  model-based intervals for per-group counts meet the coverage line on 10 of 108 count queries, design-based intervals
+  from the same labels on 74–88; the per-group t-interval under-covers groups with few positives. On a third real join
+  (1,934 Amazon Electronics reviews weighted by their helpful votes) only the query-aware design covers the vote-weighted
+  share, with each of five models. Intervals built on LLM labels do not cover the answers people entered. Data fetched by
+  `experiments/database/p20_fetch.sh`, answers by `p20_collect.py` (Jev $0.04); results in
+  `experiments/database/README.md`, plan in `experiments/database/protocol/p20_plan.md`, protocol and execution record in
+  `experiments/database/protocol/p20.txt`, scripts `experiments/database/p20_*` and `tests/test_p20.py`.
 
 ### Changed
 
