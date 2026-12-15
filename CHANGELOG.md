@@ -51,30 +51,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Phase 21 of the database experiments, run and analysed: per-group intervals for rare labels. Replaying phase 20's
   draws, phase 16's per-group interval (used by `kevdb.allocation`) covers the worst tenth of groups with few labelled
   rows of their rarer label as little as 46% of the time, less as labels grow. An exact count interval wherever a group
-  has fewer than five labelled rows of either label is valid under all five designs, at most 10% wider under uniform
-  sampling (10.2% at one budget) and up to 1.44× at some budgets under the query-aware design; a variance floor and
-  betting are valid but wider; Wilson's interval and the sure bound are not valid on every tier. No model called, $0;
-  results in `experiments/database/README.md`, plan in `experiments/database/protocol/p21_plan.md`, protocol and
-  execution record in `experiments/database/protocol/p21.txt`, scripts `experiments/database/p21_*` and
-  `tests/test_p21.py`.
+  has fewer than five labelled rows of either label is valid under all five designs, at most 6% wider under uniform
+  sampling except at one setting (10.2%, just over the pre-registered 10%) and up to 1.44× at some budgets under the
+  query-aware design; a variance floor and betting are valid but wider; Wilson's interval and the sure bound are not
+  valid on every tier. No model called, $0; results in `experiments/database/README.md`, plan in
+  `experiments/database/protocol/p21_plan.md`, protocol and execution record in `experiments/database/protocol/p21.txt`,
+  scripts `experiments/database/p21_*` and `tests/test_p21.py`.
 - Phase 22 of the database experiments, run and analysed: the weighted draw as the baseline, and where per-group
   intervals break. Re-reading phases 16–21 against labels drawn in proportion to each record's weight (Kim 2026), the
-  designs that ignore the weight need 8.5–12× the labels or miss the coverage line on the three real joins; the same
-  draw estimated from the labels alone needs 1.4–5.1×; the model's uncertainty adds up to 1.8× on votes and nothing on
-  citations. No count of labelled errors fixed in advance predicts where phase 16's interval fails, and pgdocket's
-  uncertainty-guided cells of #18 fail with KevDB's interval too. The three joins and their draws are exported for
-  pgdocket (local only). No model called, $0; results in `experiments/database/README.md`, plan in
-  `experiments/database/protocol/p22_plan.md`, protocol and execution record in
-  `experiments/database/protocol/p22.txt`, scripts `experiments/database/p22_*` and `tests/test_p22.py`.
-- Phase 23 of the database experiments, run and analysed: a blind audit of phase 16's disagreements between Jev's answers
-  and the critics' scores. Read from the text alone, the review sides with the score on 22% of the 1,362 disagreements,
-  with Jev's answer on 35%, and does not say on 43%; where Jev was confident, with Jev on 76%. Against a reader of the
-  same text Jev agrees on 95% of the reviews, against 91% with the scores. Results in `experiments/database/README.md`,
-  plan in `experiments/database/protocol/p23_plan.md`, protocol and execution record in
-  `experiments/database/protocol/p23.txt`, scripts `experiments/database/p23_*` and `tests/test_p23.py`.
+  designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on helpful votes (two
+  samples); the same draw estimated from the labels alone needs 1.4–5.1×; the model's uncertainty adds 1.18–1.37× on
+  phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing on citations. No count of
+  labelled errors fixed in advance predicts where phase 16's interval fails, and pgdocket's uncertainty-guided cells of
+  its #18 fail with KevDB's interval too, so the estimator is not the cause. The three joins and their draws are
+  exported for pgdocket (local only). No model called, $0; results in `experiments/database/README.md`, plan in
+  `experiments/database/protocol/p22_plan.md`, protocol and execution record in `experiments/database/protocol/p22.txt`,
+  scripts `experiments/database/p22_*` and `tests/test_p22.py`.
+- Phase 23 of the database experiments, run and analysed: a blind audit of phase 16's disagreements between Jev's
+  answers and the critics' scores. Read from the text alone by one reader, the review sides with the score on 22%
+  [16–29%] of the 1,362 disagreements, with Jev's answer on 35% [28–42%], and does not say on 43%; where Jev was
+  confident, with Jev on 76%. Against a reader of the same text Jev agrees on 95% of the reviews, against 91% with the
+  scores. Results in `experiments/database/README.md`, plan in `experiments/database/protocol/p23_plan.md`, protocol and
+  execution record in `experiments/database/protocol/p23.txt`, scripts `experiments/database/p23_*` and
+  `tests/test_p23.py`.
+- The plan for phase 24, approved and not yet run (`experiments/database/protocol/p24_plan.md`): how much the paper's
+  numbers rest on a few reviews, a lenient coverage line and simulation noise. It covers Kish's effective sample size of
+  the weights, the two helpful-vote joins without their most-voted reviews, the conclusions at a stricter coverage line
+  (mean at least .94, 10th percentile at least .92), Monte Carlo errors of the headline numbers, and a second,
+  independent reader for 100 of phase 23's reviews. No model call.
 
 ### Changed
 
+- The summaries of phases 20–23 in `README.md`, `README.zh-CN.md`, `docs/overview.md` and
+  `experiments/database/README.md` state their scope: citations and helpful votes in two samples, not three independent
+  joins; the uncertainty gain on votes with the models it holds for; check 2 narrowed, not settled; phase 21's width as
+  measured; phase 23 as one reader's reading, with intervals; DecideSQL's smaller point errors and honest HAVING
+  answers; Koomullil (2026) as its v2 text states it.
 - `kevdb.allocation` labels for certain the rows whose influence alone would give them a chance of one, and spreads the
   uniform fifth of the budget over the other rows. Spreading it over every row kept those rows below certainty, and with
   heavy-tailed weights the 95% intervals covered too rarely (phase 17's rehearsal: 92%, worst tenth 88–89%). Where rows

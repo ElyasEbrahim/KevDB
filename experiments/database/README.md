@@ -15,7 +15,9 @@ is met and measures the Monte Carlo error of phases 16–17; phase 19 repeats ph
 their helpful votes; phase 20 tests these results on IBM's DecideBench, against the engine built for it; phase 21
 repairs the per-group intervals that phase 20 found too narrow for rare labels; phase 22 re-reads phases 16–21 against
 the weighted draw and asks where per-group intervals break; phase 23 audits, blind, whether phase 16's disagreements are
-the model's errors or the label's.
+the model's errors or the label's. Phase 24, planned and not yet run ([protocol/p24_plan.md](protocol/p24_plan.md)),
+checks how much the paper's numbers rest on a few reviews, a lenient coverage line and simulation noise, and adds a
+second reader to phase 23.
 Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
@@ -55,23 +57,26 @@ was collected. Results added after seeing the data are marked as post hoc.
 - **On an outside benchmark, the engine's own model-based counts rarely keep their 95% promise.** On IBM's DecideBench,
   at its engine's budget of 200 labels per atom, DecideSQL's intervals for per-group counts meet the coverage line on 10
   of 108 count queries; design-based intervals from the same labels meet it on 74–88. They fail where a group has only a
-  few positives, as on the small vehicle tier (phase 20).
+  few positives, as on the small vehicle tier. DecideSQL's point estimates still err less than the query-aware design's
+  on 86 of the 108, and the HAVING answers read from its intervals are honest (phase 20).
 - **Rare labels in small groups need an exact interval.** With 20% of the texts labelled, the per-group interval of
   phases 16–20 covers the worst tenth of such groups 46–86% of the time, and less as labels grow. An exact count
   wherever a group has fewer than five labelled rows of either label makes the intervals valid under all five designs
-  tried, at most 10% wider under uniform sampling (10.2% at one budget) and up to 1.44× at some budgets under the
-  query-aware design (phase 21).
-- **Against the weighted draw, the model's answers count more than its uncertainty.** On three real joins the designs
-  that ignore the record's weight need 8.5–12× the labels of drawing by weight, or miss the coverage line; drawn by
-  weight but estimated from the labels alone, the answers need 1.4–5.1×; the model's uncertainty in the design adds
-  1.2–1.8× on votes and nothing on citations. No count of labelled errors fixed in advance says where the per-group
-  interval fails (phase 22).
-- **Many of the model's "errors" are the label's.** Read blind, the review text sides with Jev's answer on 35% of its
-  1,362 disagreements with the critics' scores and with the score on 22%, and does not say on the rest; where Jev was
-  confident, it sides with Jev on 76% (phase 23).
-- **A third join, five models, the same answer for the vote-weighted share.** On 1,934 product reviews weighted by their
-  helpful votes, only the query-aware design covers the vote-weighted share of 4–5 star reviews, with each of three IBM
-  decision models, Jev and Kev-0.8B; the others cover 10–25%. Per review year it holds with one model of five (phase 20).
+  tried, at most 6% wider under uniform sampling except at one setting (10.2%, just over the pre-registered 10%), and up
+  to 1.44× at some budgets under the query-aware design (phase 21).
+- **Against the weighted draw, the model's answers count more than its uncertainty.** On citations the designs that
+  ignore the record's weight need 8.5–12× the labels of drawing by weight; on helpful votes (two samples) they miss the
+  coverage line. Drawn by weight but estimated from the labels alone, the answers need 1.4–5.1×; the model's uncertainty
+  in the design adds 1.18–1.37× on phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing
+  on citations. No count of labelled errors fixed in advance says where the per-group interval fails (phase 22).
+- **By one reader's reading, many of the model's "errors" are the label's.** Read blind, the review text sides with
+  Jev's answer on 35% [28–42%] of its 1,362 disagreements with the critics' scores and with the score on 22% [16–29%],
+  and does not say on the rest; where Jev was confident, it sides with Jev on 76% (phase 23). A second, independent
+  reader is to check 100 of the reviews (planned in phase 24).
+- **A second helpful-vote join, five models, the same answer for the vote-weighted share.** On 1,934 product reviews
+  weighted by their helpful votes, only the query-aware design covers the vote-weighted share of 4–5 star reviews, with
+  each of three IBM decision models, Jev and Kev-0.8B; the others cover 10–25%. Per review year it holds with one model
+  of five (phase 20).
 - **LLM labels do not replace people's.** Intervals built on the labels of 14 recorded LLM labellers, including a
   three-vendor panel, cover the answers people entered on at most 4 of the 3–9 queries per domain where they cover the
   LLM's own (phase 20).
@@ -1675,8 +1680,10 @@ and in the estimate? Second, labelling where the model is unsure broke the cover
 not of phases 16–19: is there one quantity that says where intervals break? Criteria:
 [protocol/p22.txt](protocol/p22.txt), frozen before any design or reading was run on real labels; the plan:
 [protocol/p22_plan.md](protocol/p22_plan.md). Close earlier work found on the way: Koomullil (arXiv 2611.13215, November
-2026) draws reviews of dollar-weighted totals in proportion to dollars times the predicted error, with 42% lower error
-than drawing by dollars alone, and reports per-group intervals that under-cover in small groups.
+2026) draws the texts behind a dollar total in proportion to dollars times the predicted error: 2.1× lower RMSE than
+drawing by dollars alone at 100 texts with a calibrated predictor, and 42% lower in a two-phase version that counts its
+pilot. It reports institution-level intervals that under-cover at every size tested, and that independent readers move
+the estimated total by 2.7 times its sampling interval.
 
 **Data and designs.** The frozen cells of phases 16–21, re-read with the weighted draw (QU) as the reference. New: the
 same weighted draw with the labels only (no model in the estimate, no uniform fifth), on every weighted query, 2,000
@@ -1685,11 +1692,11 @@ cell, the expected number of labelled rows on which the model is wrong (λ_err),
 estimate's variance (λ_half). pgdocket's 45 cells of #18 (500 Kubernetes issues, read only) replayed with phase 16's
 interval and phase 21's exact count.
 
-**Result: on the three real joins the record's weight does most of the work and the model's answers in the estimate
-do the rest. Designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on votes;
-the weighted draw without the model needs 1.4–5.1×; the model's uncertainty adds 1.2–1.8× on votes and nothing on
-citations. Where intervals break is not predicted by the number of labelled errors, and the exact count does not repair
-pgdocket's uncertainty-guided cells.**
+**Result: on citations and on helpful votes the record's weight does most of the work and the model's answers in the
+estimate do the rest. Designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on
+votes; the weighted draw without the model needs 1.4–5.1×; the model's uncertainty adds 1.18–1.37× on phase 19's votes,
+1.30–1.80× on DecideBench's with three of five models, and nothing on citations. Where intervals break is not predicted
+by the number of labelled errors, and the exact count does not repair pgdocket's uncertainty-guided cells.**
 
 ![Labels each design needs relative to the weighted draw](report/figures/p22_baseline.en.png)
 
@@ -1739,12 +1746,14 @@ from DecideBench's per-group queries), and pgdocket's 45 cells. Dashed: 93%.*
   pgdocket's cells.
 
 **What it means for `kevdb` and the paper.** The baseline is the weighted draw, credited to Kim (2026), with
-Koomullil (2026) for weight times the predicted error. What these phases add is evidence on three real joins: the
-weight carries the gain, the model's answers in the estimate are worth 1.4–5.1× the labels, and its uncertainty in the
-design is worth up to 1.8× where the model is mostly right. On check 2 of the owner's plan: the two projects do not
-contradict each other. pgdocket's uncertainty-guided cells fail with KevDB's own interval too, so the difference lies in
-the data and designs measured, not in the estimator; no count of labelled errors fixed in advance predicts the
-failures. KevDB's three joins, with every draw of the weighted and query-aware designs, are exported for pgdocket's
+Koomullil (2026) for weight times the predicted error. What these phases add is evidence on citations and on helpful
+votes in two samples: the weight carries the gain, the model's answers in the estimate are worth 1.4–5.1× the labels,
+and its uncertainty in the design is worth 1.18–1.80× on votes (on DecideBench with three of five models) and nothing on
+citations. On check 2 of the owner's plan, this narrows the contradiction without explaining it: pgdocket's
+uncertainty-guided cells fail with KevDB's own interval too, so the estimator is not the cause, and under uniform labels
+pgdocket's own interval covers 83% of the time and KevDB's 89%, both below the line. No count of labelled errors fixed
+in advance predicts the failures; a quantity chosen after the run (λ_half) separates three of the four data sources.
+KevDB's three joins, with every draw of the weighted and query-aware designs, are exported for pgdocket's
 `estimate --weight` (`out/database/p22/export`, local only, no text); the export reproduces the frozen cells exactly.
 `kevdb.allocation` is unchanged.
 

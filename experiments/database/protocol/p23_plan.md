@@ -15,7 +15,8 @@ progress plan (check 4) asks whether those are model errors or label errors. A r
 ## 2 What earlier work already does
 
 - Koomullil (arXiv 2611.13215, November 2026): three people reading the same texts under one codebook disagree, and
-  switching the reader moves an estimated total by 2.2× its sampling interval.
+  independent readers move an estimated total by 2.7× its sampling interval (v2 of 22 November; v1, read first, said
+  2.2×).
 - pgdocket #56 (the sibling project): guarantees with imperfect labels, a free proxy and a few careful labels.
 - Design-based supervised learning with noisy human labels (arXiv 2607.15455): a second design-based correction when
   the human labels themselves are audited.
