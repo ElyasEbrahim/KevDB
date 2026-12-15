@@ -1,0 +1,125 @@
+2026-12-14T12:01:57Z  written before any audit label was collected. Status: the standard of phase 23, not yet frozen; a dated block with the checksums of the scripts, the sample and the rehearsal's result is appended before the owner reads the reviews, and from then on nothing above that block changes. Where it differs from p23_plan.md, this file prevails.
+
+Phase 23: are the movie-review "errors" the model's or the label's? A blind audit of phase 16's disagreements between Jev's answers and
+the critics' scores (check 4 of the owner's progress and plan of 11 December).
+
+The owner's instructions: on 2026-12-12, "Just follow your own suggestion!" (among others: the audit as a phase of its own, 250
+disagreements and 50 agreements as controls, labelled blind); on 2026-12-14, after phase 22's report, "Moving forward based on your
+suggestions!" (the start of this phase).
+
+QUESTIONS
+Main 1   On what share of phase 16's disagreements does the review's text, read by a person, side with Jev's answer rather than the
+         label?
+Main 2   Is that share larger where Jev was confident (p >= .9 or p <= .1)?
+Second   How often does the reader depart from the label where Jev agrees (the controls), and does the share of Main 1 stand out from it?
+         How often does Jev agree with the reader?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Every result of phases 16-22, including Jev's accuracy against the labels (91%) and the counts that set the strata: 15,388 reviews,
+  1,362 disagreements (1,138 where Jev says negative and the label is positive, 224 the other way), 119 of them with p >= .9 or p <= .1,
+  14,026 agreements; review lengths (median 146 characters, at most 318).
+- No review of the sample has been read by the owner for this phase, and no audit label exists.
+
+DATA
+Phase 16's 15,388 movie reviews (p16_data._d1_frame: the critic's score sentiment as the label y, Jev's P(positive) p, cached in phase 2;
+the texts from SemBench's copy of Kaggle's Rotten Tomatoes reviews, read with the same query). Nothing is downloaded and no model is
+called. The texts state no license: the sample, the page and the readings stay in out/database/p23, not committed.
+
+SAMPLE (experiments/database/p23_sample.py)
+Frame: the 15,388 rows in p16_data's order (sorted by movie id | review id). Jev's answer a = 1[p >= .5]; disagreement: a != y.
+Strata: C = disagreements with p >= .9 or p <= .1 (119, all taken); U = the other disagreements (1,243, 131 drawn without replacement);
+A = agreements (14,026, 50 drawn without replacement). Random numbers: Generator(PCG64(SeedSequence([20261214, 23]))): first U's draw
+(rng.choice without replacement), then A's, then a permutation of the 300 items, which numbers them 1-300.
+Inclusion probabilities: C 1, U 131/1,243, A 50/14,026.
+The page (out/database/p23/audit.html) and the blank sheet (audit_sheet.csv) show the item number and the review text only. The key
+(out/database/p23/key/key.csv: item, row key, stratum, label, p, answer, inclusion probability) is written beside them and not opened
+before the analysis.
+
+PROCEDURE
+The owner answers for each item the question Jev was asked ("Is the movie review in `review` positive?"): positive, negative, or can't
+tell from the text. Answers are kept in the browser and exported as a CSV (item, reading, note), which the owner saves as
+out/database/p23/labels.csv. Items may be revisited before the export. The owner does not look up the reviews.
+
+READINGS (experiments/database/p23_report.py)
+Every item must carry one of positive, negative, can't tell; otherwise the analysis stops and lists the items.
+For a disagreement: "label" if the reading equals the label, "Jev" if it equals Jev's answer (and so differs from the label), "can't
+tell". For an agreement: "both" if the reading equals the label (and Jev's answer), "neither" if it differs, "can't tell".
+Shares over the 1,362 disagreements: s = (119 s_C + 1,243 s_U) / 1,362, s_C over the census stratum (no sampling error), s_U over the
+131 drawn; 95% interval: the Wilson score interval of s_U with n = 131 / (1 - 131/1,243) (finite population), put into the same
+combination. Per stratum: s_C as observed, s_U with its Wilson interval. Controls: shares over the 50 agreements, Wilson intervals with
+n = 50.
+Main 1: the share of disagreements where the reading sides with Jev is "material" if its interval's lower end is at least .10, "small"
+  if its upper end is below .10, otherwise "unsettled".
+Main 2: "larger where Jev was confident" if s_C (Jev side) is above the upper end of s_U's interval; "smaller" if below its lower end;
+  otherwise "unsettled".
+Second: the audit stands out from the reader's departures if Main 1's lower end is above the upper end of the controls' "neither"
+  share. Jev's agreement with the reader over the 15,388 reviews, estimated with the strata's weights (agreements: 14,026 x the
+  controls' "both" share; disagreements: 1,362 x the "Jev" share), with "can't tell" left out and, beside it, counted as a
+  disagreement with Jev. By direction (Jev negative and label positive; the other way): the "Jev" share in each, reported.
+
+EXPECTATIONS (written now, so that they can be wrong)
+1. Main 1 is material: the text sides with Jev on 25-50% of the disagreements.
+2. Larger where Jev was confident: at least half of the 119 confident disagreements side with Jev.
+3. The reader can't tell on 15-30% of the disagreements.
+4. The reader departs from the label on at most 10% of the agreements, and Main 1 stands out from it.
+5. Where Jev says negative and the label is positive (the larger direction), the text sides with Jev more often than the other way.
+
+RULES
+The owner's readings are recorded as given. The sample, the page and the key are fixed by this standard's freeze (their SHA-256 below);
+the analysis script is frozen before any reading is collected and runs once on the returned file. The rehearsal runs the analysis on
+simulated readings only (out/database/p23_rehearsal). Bugs found after the freeze are fixed, recorded below as deviations, and the
+analysis is run again; analyses added after seeing the readings are labelled post hoc. Scripts: experiments/database/p23_sample.py,
+p23_report.py, tests/test_p23.py; p16_data is imported unchanged. Timestamps come from date.
+
+2026-12-14T12:08:13Z  Before the reading: the sample, the rehearsal and the checksums of every script and of the sample. Written before any audit label was collected. With this block the standard is frozen: nothing above it changes.
+
+Sample (p23_sample.py, 2026-12-14): 300 items, C 119 of 119, U 131 of 1,243, A 50 of 14,026, shuffled; texts matched phase 16's text
+hashes. The page shows the item number and the text only (a test checks that no row key appears in it).
+Settled before the freeze: the first draw used the cutoff p <= 1 - .9, which floating point puts just below .1, and gave 104 confident
+disagreements instead of 119; its files were deleted unopened and the sample was drawn again with p <= .1, as this standard says.
+Rehearsal (p23_report.py --rehearsal, out/database/p23_rehearsal): simulated readings (a reader siding with the label 60%, with Jev 25%,
+can't tell 15% on disagreements); every reading computed. The page was checked in a browser: keys, progress, revisiting and the export
+(CSV and a copyable text) work; where the browser refuses storage (the app's preview pane) answers are kept only while the page is open.
+Tests: tests/test_p23.py 5 passed.
+
+Scripts and sample (sha256), frozen with this block
+d7d4e9e2fe251dc23d0f008379a4b050b7c4959e7f3297441efdfcfbfbb986b7  experiments/database/p23_sample.py
+fd953fb8fb922dac793e2c0eaa85f6aaea3f1abfb00f5f7324b7c6db4a3cc76e  experiments/database/p23_report.py
+4547733a789c140b5a3ec607b8d5cab62faee943eb4e8bc5e0cfa514d01d8c7d  tests/test_p23.py
+3e210fedcdb4df98ac9bd5abcd2aaeb92bd47cca894dc848fa0ccf0d2c139ada  out/database/p23/audit.html
+34f330ed0c37bd5a6f8fc3826cf93a4d00d8fcffb61749e808b83130f83c7ce6  out/database/p23/audit_sheet.csv
+23daa42af8b5487ffe07f5e79322845f1f60bf908c86d9f354124de9155784c7  out/database/p23/key/key.csv
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+
+Next: the owner reads the 300 reviews on out/database/p23/audit.html and saves the export as out/database/p23/labels.csv; then
+p23_report.py runs once.
+
+2026-12-15T03:09:35Z  Execution record.
+Reading: the owner read the 300 reviews on out/database/p23/audit.html and saved the export as out/database/p23/labels.csv
+(saved 2026-12-14 at 12:54Z by its file time; 300 of 300 answered, no notes; sha256
+07d2739c720fa7e04b2654c74c48259cf92de5e3b5f646a72a62f30967b0c2c0). Before the analysis the frozen script, page and key matched their
+SHA-256. Analysis: p23_report.py, run once on 2026-12-15 at 03:08Z; results in out/database/p23 (report.txt, results.json). No model
+was called and nothing was downloaded: $0.
+Readings, as the standard defines them (counts: confident C 119 read: 86 negative, 10 positive, 23 can't tell; others U 131: 43, 28,
+60; agreements A 50: 41 positive, 7 negative, 2 can't tell):
+- Disagreements (1,362, weighted): the reading sides with the label .220 [.163, .288], with Jev's answer .345 [.283, .417], can't tell
+  .435 [.363, .509]. Confident (all 119): label .042, Jev .765, can't tell .193. Others: label .237 [.175, .312], Jev .305 [.237, .384],
+  can't tell .458 [.379, .539].
+- Main 1: material (the lower end .283 is at least .10).
+- Main 2: larger where Jev was confident (.765 is above the others' upper end .384).
+- Controls: with the label and Jev .940, neither .020 [.004, .105], can't tell .040. The share siding with Jev stands out from the
+  reader's departures: yes (.283 above .105).
+- Jev agrees with the reader on .947 of the 15,388 reviews (can't tell left out), .887 (can't tell counted against Jev); with the labels
+  on .911.
+- By direction: where Jev says negative and the label is positive, the reading sides with Jev on .768 of 112 confident and .302 of 106
+  others; the other way, .714 of 7 confident and .320 of 25 others.
+Expectations:
+1. Held: the text sides with Jev on .345 of the disagreements (25-50% expected), material.
+2. Held: .765 of the confident disagreements side with Jev (at least half expected).
+3. Wrong: the reader could not tell on .435 of the disagreements, not 15-30%.
+4. Held: the reader departs from the label on .020 of the agreements, and Main 1 stands out from it.
+5. Not supported: among the others the two directions side with Jev about equally (.302 and .320); among the confident, .768 against
+   .714 with only 7 the other way.
+Result files (sha256): out/database/p23/report.txt e7ef22cb5a5ec20028965382895dc19f3d2b66c1de5f19461e2b72aaf02e6495, results.json
+50f1a2b2358f766cfb393db327bc68e81702449df1f04044b380381ff8f684d1.

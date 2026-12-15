@@ -29,6 +29,12 @@ stopping rules written before the run, followed by notes on deviations appended 
 | `p19.txt` | does labelling the records a join reuses most pay off on a second real join, Amazon reviews and their helpful votes? (written 2026-11-13 before any model answer was collected, frozen before any design was run on real labels, then run; the freeze block and the execution record are appended at its end) |
 | `p20.txt` | an outside benchmark: on IBM's DecideBench, a third real join with three other decision models, design-based intervals against DecideSQL's model-based answers on the benchmark's own aggregates, and LLM labels in place of people's (written 2026-12-11 before any model answer was collected, frozen before any design was run on real labels, then run; the deviations from the plan, the freeze block and the execution record are in it) |
 | `p20_plan.md` | phase 20 plan, with the check of earlier work (Kim 2026, the two IBM papers and later work). `p20.txt` prevails on criteria |
+| `p21.txt` | can the per-group intervals be made valid for rare labels without being wider elsewhere, also under unequal chances of labelling? (written 2026-12-12 before any rule but phase 16's was computed on real labels, frozen before the run, then run; the deviations from the plan, the freeze block and the execution record are in it) |
+| `p21_plan.md` | phase 21 plan, with the check of earlier work (Korn and Graubard, Franco et al., Fay and Feuer, Shekhar et al.) and which rules can be exact under unequal inclusion probabilities. `p21.txt` prevails on criteria |
+| `p22.txt` | the weighted draw as the baseline, and where per-group intervals break, with pgdocket's #18 replayed (written 2026-12-14 before any phase 22 design or reading was run on real labels, frozen before the run, then run; the deviations from the plan, the freeze block and the execution record are in it) |
+| `p22_plan.md` | phase 22 plan: three of the checks in the owner's progress plan of 11 December (the weighted draw as baseline, the coverage contradiction with pgdocket, the export for pgdocket). `p22.txt` prevails on criteria |
+| `p23.txt` | are phase 16's disagreements between Jev and the critics' scores the model's errors or the label's? A blind reading of 300 reviews (written and frozen 2026-12-14 before any review was read, read by the owner, analysed 2026-12-15; the freeze block and the execution record are in it) |
+| `p23_plan.md` | phase 23 plan: the sample, the blinding and the readings. `p23.txt` prevails on criteria |
 
 ## Paths and checksums
 

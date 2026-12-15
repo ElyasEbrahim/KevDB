@@ -1,0 +1,253 @@
+2026-12-12T10:41:38Z  written before any phase 21 interval rule was computed on real labels. Status: the standard of phase 21, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes. Where it differs from p21_plan.md, this file prevails (DEVIATIONS FROM THE PLAN below).
+
+Phase 21: per-group intervals for rare labels. Can the per-group 95% interval of kevdb.allocation (phase 16's, used unchanged in phases 16-20)
+be made valid on outputs with few labelled rows of their rarer label, without losing its width elsewhere? Which repairs can be valid under the
+query-aware design's unequal inclusion probabilities, and what does validity cost there?
+
+The owner's instruction (2026-12-12), on p21_plan.md's three decisions (scope as written: rules T, D, F, W, E and B on phase 20's B1, B2 and
+part A cells, replay only; criteria as written: QC and U primary, a rule keeps its width if it is at most 10% wider on well-sampled outputs;
+the run as phase 20's: detached, 14 processes, outside the command sandbox): "Approved, go ahead with all three !"
+
+QUESTIONS
+Main 1  Can the per-group interval be made valid on outputs with few labelled rows of their rarer label (rare-label outputs, below), without
+        losing its width on well-sampled outputs? Rules D, F, W, E and B against phase 16's interval T, on phase 20's draws.
+Main 2  Which rules can be valid under unequal inclusion probabilities (QC, the library's default), and what does validity cost there?
+Second  Do the rules keep the weighted outputs of phase 20's third join (part A) valid and as narrow? Does any repair the per-year output A2?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Every result of phase 20 (protocol/p20.txt, out/database/p20/report.txt and results.json, the README's phase 20 section), including the
+  coverage of T by the group's true count of positives.
+- While drafting p21_plan.md (2026-12-12): T's coverage under U by lambda_k and mu_k (defined below), computed from phase 20's cells, the
+  table in p21_plan.md section 1. Under U, on outputs with M_k >= 1, lambda_k < 5 and mu_k >= 2 (pooled over B1, B2 and the three decision
+  models), T misses the coverage line on Vehicles S and M at every budget, on Movies S from 490 labels and on Products S from 95; at 20% of
+  the tier it covers .77/.48 (mean/10th percentile), .77/.46, .95/.86 and .90/.71. This table set the rare-label class and its threshold of
+  five. Also: GMC (Vehicles S, 316 complaints, one fire) is covered 66-83% of the time at 200 labels and 56-80% at 20% under U.
+- Synthetic checks only (no data file): Poisson draws read in increasing E_i/c_i are a weighted sample without replacement with step
+  probabilities c_j / sum c; the worst-case Poisson-binomial interval covered .99-1.00 with the rare rows hidden at the floor.
+- No rule other than T has been computed on real labels.
+
+DATA (unchanged from phase 20; nothing is downloaded and no model is called)
+DecideBench as built by phase 20 (experiments/database/data/p20/built/: vehicles_s, vehicles_m, movies_s, products_s, instances.json, the
+80 lineages), the answers people entered (the truth) and the recorded P(yes) of pplx-decider-v1.2, pplx-decider-flash-v1.2 and elephant-1.
+Part A: the 1,934 voted tier-S product reviews with Jev's and Kev-0.8B's answers (out/database/p20/answers.*.jsonl). Every input is checked
+against the SHA-256 frozen in p20.txt before the freeze. References for the replay check: out/database/p20/cells (formal) and
+out/database/p20_rehearsal/cells (rehearsal, 200 draws per cell).
+
+DESIGNS AND DRAWS (phase 20's, unchanged)
+Cells: phase 20's B1 and B2 cells (5,175: tiers x cheap models x queries x designs U, C, G, QC, S x budgets) and part A cells (450: five
+cheap models x A1-A3 x designs U, C, G, QU, QC x budgets 50-1,600). Draws: phase 20's random numbers (Generator(PCG64(SeedSequence([20261211,
+d, r]))), d as in p20.txt), 2,000 per cell; designs, calibration and phase 16's estimate theta_k and variance V_k exactly as phase 20
+(p16_methods, p17_methods, p20_methods). experiments/database/p21_methods.py mirrors phase 20's draw functions only to return what the rules
+need besides (the cross-fitted prediction yhat, and G's pilot and second-stage probabilities); a test checks they return phase 20's numbers.
+Replay check: in every cell T's summary (coverage and mean half-width per output, mean loss, mean labels) must equal phase 20's cell within
+1e-12; otherwise the cell fails and the run stops.
+
+RULES (experiments/database/p21_methods.py)
+Output k has rows L_k (n_k of them, influence a_ik), m_k labelled rows (x_i = 1), pos_k and neg_k labelled rows with label 1 and 0, inclusion
+probabilities pi_i, cross-fitted predictions yhat_i, phase 16's theta_k, V_k and df_k (labelled rows with pi_i < 1, minus 1). The sure bound
+is [sum_k a_ik x_i y_i, sum_k a_ik x_i y_i + sum_k a_ik (1 - x_i)]. s_k = min(pos_k, neg_k). Every interval is for the output's share and is
+clipped to [0, 1]; an empty interval is a miss with half-width 0.
+T    phase 16's interval: theta_k +- t_{.975, df} sqrt(V_k); [0, 1] if df_k < 1, or if V_k = 0 and some row of the output is unlabelled; the
+     point theta_k if V_k = 0 and every row is labelled (p16_methods.interval, unchanged).
+D    the sure bound where m_k < 5; elsewhere T intersected with the sure bound.
+F    T with V = max(V_k, Vt_k), Vt_k = sum_i a_ik^2 (1 - pi_i)/pi_i q_ik (1 - q_ik), q_ik = yhat_i clipped to [1/(n_k + 1), n_k/(n_k + 1)]
+     (the variance theta_k would have if each label were a coin with its calibrated probability; it uses every row of the output).
+W    the point theta_k if V_k = 0 and every row is labelled; [0, 1] if df_k < 1; otherwise Wilson's interval (Franco, Little, Louis, Slud
+     2019, eq. 5) (X + z^2/2)/(n + z^2) +- z sqrt(n)/(n + z^2) sqrt(p(1 - p) + z^2/(4n)), z = 1.95996, X = p n. Where pos_k > 0, neg_k > 0,
+     V_k > 0 and 0 < theta_k < 1: p = theta_k and n = n*_k = theta_k(1 - theta_k)/V_k x (z/t_{.975, df})^2 (Dean and Pagano's factor).
+     Otherwise: p = the labelled rows' own share of label 1, sum a_ik x_i y_i/pi_i / sum a_ik x_i/pi_i (0 when no labelled row has label 1),
+     and n = Kish's effective size of the labelled rows, (sum a_ik x_i/pi_i)^2 / sum (a_ik x_i/pi_i)^2: Wilson's interval on those rows, as
+     Korn and Graubard use the weighted proportion and the sample size when it is 0 (DEVIATIONS 2).
+E    T, except where s_k < 5: the exact count interval, computed on the label with fewer labelled rows (positives on a tie), s its labelled
+     rows, and divided by n_k (B1 and B2 only; their outputs are unweighted, a_ik = 1/n_k):
+     U, S (equal pi; S approximately, it draws a fixed number per fifth): the hypergeometric interval, every count M in [s, s + n_k - m_k]
+       with P(S <= s | M) > .025 and P(S >= s | M) > .025, S hypergeometric (n_k, M, m_k).
+     C, QC (unequal pi): the worst-case Poisson-binomial interval. The upper end is the largest M with P(S <= s) > .025 when the M - s unseen
+       rows of the label are the unlabelled rows with the smallest pi; the lower end the smallest M with P(S >= s) > .025 when they are the
+       unlabelled rows with the largest pi; S is the number of labelled rows of the label (the labelled ones keep their own pi). Exact.
+     G: the same given the pilot: the pilot's labelled rows are known (s1 of the label), and the worst case is taken over the second stage's
+       pi among the rows the pilot did not draw (s2 = the label's rows drawn by the second stage only); M = s1 + M'.
+     No count is kept -> empty.
+E*   E's exact count interval on every output, U and S only (reported beside).
+B    T, except where s_k < 5 (U only, B1 and B2): phase 18's betting sequence for the count (p18_methods.betting's capital updates, kinds y
+     and r at alpha/2 = .025 each, KAPPA .5, unchanged), the output's rows labelled in increasing U1 (under U the labelled rows are the first
+     m_k of them), read after the m_k labelled rows. A count is kept if no kind's capital on either side crossed log(2/.025) by then and it
+     lies in [pos_k, pos_k + n_k - m_k]; each side's capital is monotone in the count, so the kept counts are an interval whose ends are found
+     by bisection. m_k = 0 gives [0, 1]; no count kept -> empty.
+W4   the Agresti-Coull form of W (Franco et al., eq. 6): pt = (X + z^2/2)/(n + z^2) +- z sqrt(pt (1 - pt)/(n + z^2)); same n and cases.
+FW   W with V_k replaced by max(V_k, Vt_k) in n*_k (Franco et al.'s model-based effective size); same cases otherwise.
+Part A (weighted outputs): T, D, F, W, W4 and FW; E, E* and B are not defined there.
+W4, FW and E* are reported beside, without readings.
+
+OUTPUT CLASSES (from the truth and the design; for the analysis only, no rule sees them)
+The rarer label of output k: the label held by fewer of its rows (positives on a tie); M_k its number of rows. pibar_i: row i's mean inclusion
+probability over the cell's draws (pi_i itself for single-stage designs). lambda_k = sum of pibar_i over the rows of the rarer label;
+mu_k = sum of pibar_i over all the output's rows.
+Rare-label outputs: M_k >= 1, lambda_k < 5 and mu_k >= 2. Without the rare label: M_k = 0 and mu_k >= 2. Well-sampled: lambda_k >= 5.
+Other outputs: every output that is not a rare-label output.
+
+METRICS
+Per output, rule and cell (2,000 draws): coverage of the truth (the answers people entered), mean half-width and its standard deviation over
+the draws, mean lower and upper ends; the share of draws with s_k < 5; over the draws in which no row of the rarer label is labelled, the mean
+upper end of the rarer label's share.
+Per tier, design, rule and budget, pooled over the tier's B1 and B2 queries and the three decision models:
+- coverage on rare-label outputs, mean and 10th percentile, against the coverage line (mean >= .93, 10th percentile >= .90); assessable with
+  at least 20 outputs;
+- coverage on the other outputs, against the same line;
+- the width ratio: the median, over well-sampled outputs on which T covers at least .93 and T's mean half-width is above 0, of the rule's mean
+  half-width divided by T's; assessable with at least 20 outputs;
+- the width ratio on outputs without the rare label (reported, not judged);
+- coverage by the true count of positives (0, 1-3, 4-10, more than 10) at each part's B* (B1 200 labels, B2 5% of the tier), pooled over the
+  three decision models, as phase 20 (U and QC).
+Also: B3 per rule (phase 20's T7 memberships from each rule's intervals at B1's and B2's B*: share decided, wrong among decided; honest if at
+most .05); phase 20's B1 and B2 readings at B* recomputed with each rule's coverage (QC primary; prior designs U, C, G, S; the multiples do not
+change); part A per cheap model, query, design and budget: phase 16's coverage line and the median width ratio over outputs on which T
+covers at least .93; the price of validity: on rare-label outputs, the mean (over outputs) of the mean upper end of the rarer label's share in
+draws without a labelled row of it, QC divided by U, per tier and budget (E; every rule reported); Monte Carlo resampling (below).
+
+READINGS AND VERDICTS (B1 and B2)
+Per rule, design and tier: "valid on rare labels" if the coverage line holds on rare-label outputs at every assessable budget of the tier's
+grid and on the other outputs at every budget; "keeps its width" if the width ratio is at most 1.10 at every assessable budget. A tier with no
+assessable budget is reported and left out of the verdict.
+Verdict per rule and design over the tiers: "repairs" if valid on rare labels on every tier and keeps its width on every tier where that is
+assessable; "valid, wider" if valid on rare labels on every tier but wider than 1.10 on at least one; "partial" if valid on rare labels on
+at least one tier, not all; "does not repair" if valid on none.
+Rules with verdicts: D, F, W, E, and B (U only); T is read the same way for reference. Primary designs: QC and U. Secondary: C, G, S.
+Part A (secondary): under QC, a rule "keeps A1" for a cheap model if it meets the coverage line on A1 at every budget where T does and its width
+ratio is at most 1.10 at every budget; it "repairs A2" for a cheap model if it meets the coverage line on A2 at 200 labels under QC where T
+does not.
+Monte Carlo resampling (seed 20261212, 1,000 resamples): each output's coverage drawn from Binomial(2,000, coverage)/2,000 and each output's
+mean half-width (rule and T) from a normal with its standard error; every reading and primary verdict recomputed; the share of resamples that
+give the same verdict is reported per rule and primary design.
+
+EXPECTATIONS (written now, so that they can be wrong)
+1. T reproduces phase 20 exactly, and is valid on rare labels on no tier under U or QC (seen for U while drafting).
+2. E repairs under U and under QC. Under QC, its mean upper end on rare-label outputs without a labelled row of the rarer label is 3-6 times
+   U's at the same budget.
+3. B repairs under U. Against E on rare-label outputs, it is wider where no rare row is labelled and narrower where the model accounts for
+   the labelled ones; the net direction is not predicted.
+4. F is valid on rare labels on at least three of the four tiers, under U and under QC, and keeps its width everywhere. Where it fails, the
+   model is confidently wrong about one group's rare label far more often than about others' (likely on Vehicles).
+5. W is partial: it repairs outputs with no labelled rare row, not those where one or two are labelled and the model accounts for them.
+6. D is at best partial: valid on rare labels on at most one tier (Products S, whose groups are small).
+7. Every rule keeps its width on well-sampled outputs (ratio at most 1.10); every rule's HAVING answers stay honest; E, B and F decide fewer
+   groups than T (they are wider on groups without the rare label).
+8. Part A: under QC, F and W keep A1 for every cheap model; whether any rule repairs A2 is not predicted.
+
+DEVIATIONS FROM THE PLAN (p21_plan.md, 2026-12-12), decided before any rule was computed on real labels
+1. Cases the plan left open, settled here: W, W4 and FW give [0, 1] where df_k < 1 and the point where V_k = 0 and every row is labelled, as T
+   does; an empty interval counts as a miss; part A's readings are those of READINGS above; Monte Carlo resampling uses 1,000 resamples.
+2. W's second branch (no labelled row of one label, V_k = 0, or theta_k at 0 or 1) feeds the score interval the labelled rows' own share, not
+   theta_k as p21_plan.md's formula had it (X = theta_k n*_k). Settled in the rehearsal on simulated labels, before any rule ran on real
+   labels: with theta_k, the interval left out a share of 0 whenever the model's predictions put theta_k above 0 although no labelled row had
+   label 1 (on the rehearsal's Vehicles S fire-per-make cell under QC at 200 labels, W covered the 22 makes without any fire a median 66% of
+   the time, 52-100%, while T covered them 97.5-100%). The change follows the plan's stated intent (Wilson's interval on a simple random
+   sample of the labelled rows) and Korn and Graubard's rule. It applies to W, W4 and FW.
+
+RULES
+Answers entered by people are the truth. Phase 20's designs, estimate, draws and seeds do not change; only the interval does. No rule other
+than T is computed on real labels before the freeze; the rehearsal runs on phase 20's simulated labels (P20_REHEARSAL=1, p20_data.simulate,
+with its planted effect per root) with 200 draws per cell, and T must reproduce phase 20's rehearsal cells. Scripts: experiments/database/
+p21_methods.py, p21_run.py, p21_report.py, p21_run.sh, tests/test_p21.py (the figures script is written after the run and reads results.json
+only); phases 16-20's methods and run scripts are imported unchanged. Outputs in out/database/p21 (rehearsal out/database/p21_rehearsal).
+Bugs found after the freeze are fixed, recorded below as deviations, and every affected cell is run again; analyses added after seeing results
+are labelled post hoc. Timestamps come from date. The run is detached from the session; no script is edited while it runs.
+
+2026-12-12T11:22:14Z  Before the run: the inventory, the rehearsal with a failure drill, the changes it settled, and the checksums of every script and input. Written before any phase 21 rule other than T was computed on real labels. With this block the standard is frozen: nothing above it changes.
+
+Inventory (2026-12-12, no label read): the 27 scripts and inputs frozen in p20.txt match their SHA-256. p20.txt's combined hash of the 80 lineage files
+(79b3bb04...) could not be reproduced, because its recipe was not recorded; the files were written at 2026-12-11 12:32:16-12:32:20Z, before
+phase 20's freeze, and not since (instances.json, written with them, matches), and the replay check of T in every B1 and B2 cell covers them.
+Their combined hash with an explicit recipe is frozen below.
+Rehearsal (P20_REHEARSAL=1: phase 20's simulated labels, p20_data.simulate; out/database/p21_rehearsal; 200 draws per cell; 14 processes
+outside the command sandbox, which refuses a process pool): a smoke test of single cells from 10:50Z, then the run from 10:57:10Z. Failure
+drill: the process group was stopped at 11:02:00Z after 620 cells; no partial file was left and all 620 were complete; the restart at
+11:02:25Z skipped them, and all 5,625 cells finished at 11:13:39Z; the analysis finished at 11:16:18Z. In every one of the 5,625 cells T
+reproduced phase 20's rehearsal cell (coverage and half-width per output, mean loss, mean labels, HAVING memberships). It settled:
+1. W's second branch (DEVIATIONS 2): with theta_k as its share, W left out a share of 0 although no labelled row had label 1 (found in the
+   smoke test on simulated labels); the text of W above was changed before this block.
+2. The coverage-by-count diagnostic is computed per part at its B*, as phase 20 did (the first version pooled B1 and B2 at 200 labels;
+   analysis only; the text above was changed before this block).
+On the simulated labels (they say nothing about the real results): under U, T missed the coverage line on rare-label outputs on Vehicles S and
+M at every budget; E, F and B met it on every tier; F was 15-39% wider than T on well-sampled outputs; W was partial; every rule's HAVING
+answers were honest. The cells took 13,324 cell-seconds at 200 draws: about 2.6 hours with 14 processes at 2,000 draws.
+Tests: tests/test_p21.py 14 passed; with the tests of phases 16-20 and of kevdb.allocation, 122 passed. (The full suite's one failure,
+tests/test_open_models.py::test_cloudflare_without_credentials_stops_early, fails building an SSL context inside the command sandbox;
+unrelated to this phase.)
+
+Formal run: ./experiments/database/p21_run.sh, detached from the session, outputs in out/database/p21 (about 2.6 hours with 14 processes,
+2,000 draws per cell).
+
+Scripts and inputs (sha256), frozen with this block
+1830c5f38cb8c624ea2b1e9dd224ff1a19b8680f78c7ae662a2d07b421f5456e  experiments/database/p21_methods.py
+759fcb7e01a323bfa7b8c7232428297b8eb8afff2eb3a5eabc616387a25d43d9  experiments/database/p21_run.py
+6ecda8562cdb6dcf111d0af8f6e00fa39d8fd90d5107d959520cf4cf1548990c  experiments/database/p21_report.py
+89892bf52bcfdaa05963c2744ad01648438552c68472aa8d2ff0892668db53d4  experiments/database/p21_run.sh
+53efc741f0eb51aa903e8e8a561861177ab4626bc2036345af8048c65e601f6a  tests/test_p21.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+d31416d3bd5576baae4f5a456ed044bc1698c27844b4223940309f0f3c8991d5  experiments/database/p18_methods.py
+27fb93eef7c14d808eceb644d5618451f606f42c42bffb1fd7c666f43be930e8  experiments/database/p20_data.py
+82aeed74995fc40657d250a80b0205c1f085d066d49ac4e145f03cd66d853962  experiments/database/p20_methods.py
+32d3f98864141d998261c7a19b6f3f49c967b8d14dda6ef3bb123ffd68b088e5  experiments/database/p20_run.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+ea2ef8539012a764c844b959b3811cc3efd09bc302a42fc3a73ec8db8acd5e1c  experiments/database/data/p20/built/vehicles_s.parquet
+4f328c1a5500d8bd954ef28efd2bb2376e5e5bdbd3bd568c13a5ebaccffa285c  experiments/database/data/p20/built/vehicles_m.parquet
+704882a313a7569dacc407957e147da32b4135dd2f6952fbda2177b98ac16f6a  experiments/database/data/p20/built/movies_s.parquet
+0b9cb43cc984ad0bb8062d0dd919ef6f3b8bdf3ebcd7e8a8ccb838a457683438  experiments/database/data/p20/built/products_s.parquet
+c0e8b0e2677a023d151df90e42907e3cc79cf7e8b05d231c7e767f4ad5f315d9  experiments/database/data/p20/built/instances.json
+5fbdad9fb128edaab728a6035eb0903b8196c095862388bb862ce37b8527a0bd  out/database/p20/answers.jev.jsonl
+7751c2aad69f9c1d18826e4f1b9a2f736d557423fde815d955134d1a7367cf90  out/database/p20/answers.kev-0.8b.jsonl
+d96f53f5cdc7a0fbd0a585d25f44b105d04285244d5b47d6f647fc0efc14a19a  experiments/database/data/p20/built/lineage: the 80 instance lineages, sha256 of the sorted lines '<path under lineage/> <sha256>\n'
+060825ad21b1dd9ce3ba17743247edf1c765cab89e4b7a24241fe30e127c6167  out/database/p20/cells (A, B1, B2): phase 20's 5625 reference cells, sha256 of the sorted lines '<path under cells/> <sha256>\n'
+
+2026-12-12T13:54:40Z  Execution record.
+Formal run: 2026-12-12 11:22:51-13:51:13Z, ./experiments/database/p21_run.sh detached (14 processes, outside the command sandbox), 5,625
+of 5,625 cells x 2,000 draws, 0 errors; in every cell T reproduced phase 20's (the replay check); 122,119 s of cells (8,727 s elapsed) and
+175 s of analysis; results in out/database/p21 (report.txt, results.json, cells/). No model was called and nothing was downloaded: $0.
+Primary readings, as the standard defines them (B1 and B2 pooled; rare-label coverage as mean/10th percentile; width as the median ratio
+to T on well-sampled outputs):
+- U. T does not repair: at 20% of the tier it covers the rare-label outputs .772/.482 (Vehicles S), .770/.458 (Vehicles M), .947/.859
+  (Movies S) and .902/.711 (Products S). E valid, wider: at least .989/.975 at every tier and budget, width 1.00-1.06 except Movies S at
+  200 labels (1.102). B valid, wider: at least .997/.992, width up to 1.19 (Vehicles M, 1,612 labels). F valid, wider: at least
+  .978/.904, width 1.11-1.21. W does not repair: its 10th percentile falls below .90 on every tier, at the largest budget (.887-.897)
+  and on Products S also at 200 labels (.863). D partial: valid on Movies S only.
+- QC. T partial: valid on Products S only; at 20% .860/.620 (Vehicles S) and .849/.542 (Vehicles M). E valid, wider: at least .993/.983,
+  width 1.00-1.02 at the largest budgets but 1.17-1.23 on Movies S at 98-200 labels and 1.44 on Vehicles M at 4,029. F valid, wider: at
+  least .991/.967, width 1.16-1.33. W partial and D partial: valid on Movies S and Products S.
+- Secondary designs: E valid, wider under C (width up to 1.51) and G (up to 3.29), and repairs under S (width at most 1.09). F valid,
+  wider under C and S; partial under G (Vehicles M at 200 labels, 10th percentile .825).
+- Price of validity under QC: E's mean upper end of the rarer label's share on rare-label outputs, in draws without a labelled row of it,
+  is 0.8-1.8 times U's at the same budget (Vehicles S at 200 labels: .52 under U, .83 under QC).
+- Coverage at B* by the group's true count: E and F at least .99 in every count class, tier and part; T under QC on Vehicles S (B1) .87
+  (1-3 positives), .82 (4-10) and .83 (more than 10).
+- B3: every rule's HAVING answers are honest on 72 of 72 instances under every design (worst wrong share among decided groups .034, T
+  under G). Share of groups decided under U: T .48, D .45, E .43, B .42, F .41; under QC: T .52, E .49, F .42.
+- Phase 20's B1 readings at B*, recomputed: with T 41 pay off, 27 do not, 40 not reliable (as phase 20); with E, F, W, W4 or FW 66 pay
+  off, 42 do not, none not reliable; with D 53, 35 and 19, and 1 gain in validity. B2 is unchanged with every rule (19 pay off, 14 do not).
+- Part A (QC): D, W and W4 keep A1 with each of the five cheap models; F and FW do not (1.09-2.60 times T's width). F and FW repair A2
+  with flash, elephant, Jev and Kev-0.8B (coverage at least .99 at 200 labels, 1.33-1.80 times T's width there); D, W and W4 do not;
+  with pplx, T already meets the line on A2 at 200 labels.
+- Monte Carlo resampling: every primary verdict holds in at least 90.8% of the resamples except E under U (55.0%; the other 45.0% give
+  "repairs", since its only width ratio above 1.10 is 1.102).
+Expectations:
+1. Held: T reproduces phase 20 in every cell and is valid on rare labels on no tier under U. Wrong: under QC it is valid on Products S.
+2. Held: E is valid on rare labels on every tier under U and QC (and C, G and S). Wrong: it is not within 1.10 everywhere (U 1.102 on
+   Movies S at 200 labels; QC up to 1.44), so "valid, wider", not "repairs" (it repairs under S); its price under QC is 0.8-1.8 times
+   U's, not 3-6.
+3. Held: B is valid on rare labels on every tier under U. Wrong: it is up to 1.19 times wider, so "valid, wider". Its width against E by
+   the number of labelled rare rows is not read by the report: not tested.
+4. Held: F is valid on rare labels on all four tiers under U and QC. Wrong: it is wider on every tier (1.11-1.33). It does not fail under
+   U or QC; under G it fails on Vehicles M at 200 labels.
+5. Held under QC (partial). Wrong under U: W does not repair. The part about labelled rare rows is not read by the report: not tested.
+6. Held: D is at best partial. Wrong in detail: it is valid on Movies S under U, and on Movies S and Products S under QC.
+7. Held: D and W keep their width; every rule's HAVING answers stay honest; E, B and F decide fewer groups than T. Wrong: E (QC; U by
+   .002), B and F are wider than 1.10 somewhere.
+8. Held: W keeps A1 with every cheap model. Wrong: F does not keep A1. Not predicted: F and FW repair A2 with four of the five models.
+Post hoc (descriptive, after the readings): the upper end of a share cannot pass 1, and under U E's mean upper end on these outputs is
+already .36-.77, which bounds the price under QC.
+Result files (sha256): out/database/p21/report.txt 486c271b8bf0cc494c8f9f2fb4e0d7ae88958d76b3b0462877f9b1d47628feaf, results.json
+8c984403f4d2324e618ec66c7ae5fd0d75029b6a48c90d522627c79a9875c91f.

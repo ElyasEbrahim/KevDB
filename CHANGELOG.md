@@ -48,6 +48,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `experiments/database/p20_fetch.sh`, answers by `p20_collect.py` (Jev $0.04); results in
   `experiments/database/README.md`, plan in `experiments/database/protocol/p20_plan.md`, protocol and execution record in
   `experiments/database/protocol/p20.txt`, scripts `experiments/database/p20_*` and `tests/test_p20.py`.
+- Phase 21 of the database experiments, run and analysed: per-group intervals for rare labels. Replaying phase 20's
+  draws, phase 16's per-group interval (used by `kevdb.allocation`) covers the worst tenth of groups with few labelled
+  rows of their rarer label as little as 46% of the time, less as labels grow. An exact count interval wherever a group
+  has fewer than five labelled rows of either label is valid under all five designs, at most 10% wider under uniform
+  sampling (10.2% at one budget) and up to 1.44× at some budgets under the query-aware design; a variance floor and
+  betting are valid but wider; Wilson's interval and the sure bound are not valid on every tier. No model called, $0;
+  results in `experiments/database/README.md`, plan in `experiments/database/protocol/p21_plan.md`, protocol and
+  execution record in `experiments/database/protocol/p21.txt`, scripts `experiments/database/p21_*` and
+  `tests/test_p21.py`.
+- Phase 22 of the database experiments, run and analysed: the weighted draw as the baseline, and where per-group
+  intervals break. Re-reading phases 16–21 against labels drawn in proportion to each record's weight (Kim 2026), the
+  designs that ignore the weight need 8.5–12× the labels or miss the coverage line on the three real joins; the same
+  draw estimated from the labels alone needs 1.4–5.1×; the model's uncertainty adds up to 1.8× on votes and nothing on
+  citations. No count of labelled errors fixed in advance predicts where phase 16's interval fails, and pgdocket's
+  uncertainty-guided cells of #18 fail with KevDB's interval too. The three joins and their draws are exported for
+  pgdocket (local only). No model called, $0; results in `experiments/database/README.md`, plan in
+  `experiments/database/protocol/p22_plan.md`, protocol and execution record in
+  `experiments/database/protocol/p22.txt`, scripts `experiments/database/p22_*` and `tests/test_p22.py`.
+- Phase 23 of the database experiments, run and analysed: a blind audit of phase 16's disagreements between Jev's answers
+  and the critics' scores. Read from the text alone, the review sides with the score on 22% of the 1,362 disagreements,
+  with Jev's answer on 35%, and does not say on 43%; where Jev was confident, with Jev on 76%. Against a reader of the
+  same text Jev agrees on 95% of the reviews, against 91% with the scores. Results in `experiments/database/README.md`,
+  plan in `experiments/database/protocol/p23_plan.md`, protocol and execution record in
+  `experiments/database/protocol/p23.txt`, scripts `experiments/database/p23_*` and `tests/test_p23.py`.
 
 ### Changed
 

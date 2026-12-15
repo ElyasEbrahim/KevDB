@@ -1,0 +1,255 @@
+2026-12-14T06:50:28Z  written before any phase 22 design or reading was run on real labels. Status: the standard of phase 22, not yet frozen; a dated block with the checksums of the scripts and inputs and the rehearsal's result is appended before the run, and from then on nothing above that block changes. Where it differs from p22_plan.md, this file prevails (DEVIATIONS FROM THE PLAN below).
+
+Phase 22: the weighted draw as the baseline, and where intervals break. Three of the six checks in the owner's progress and plan of 11
+December: the weighted draw as the paper's main baseline (A), why uncertainty-guided labelling broke coverage in pgdocket's #18 but not in
+phases 16-19 (B), and KevDB's side of a cross-check with pgdocket (C).
+
+The owner's instructions: on 2026-12-12, "Just follow your own suggestion!" (tasks A, B and C as proposed; pgdocket's #18 data read only,
+its figure in KevDB's paper only; DecideSQL's planner not replayed; the hand audit becomes phase 23). On 2026-12-14, on p22_plan.md's open
+decisions (run as phase 21; phase 16's semi-synthetic joins in; pgdocket's cells replayed with E; the start): "Moving forward based on your
+suggestions!!!"
+
+QUESTIONS
+A (main)   Against the weighted draw (QU: labels drawn in proportion to each record's weight in the answer, Kim 2026's design as
+           kevdb.allocation offers it), what do the designs that ignore the weight need, what does the model's uncertainty add (QC), what
+           does the model add to the estimate (PPS, below: the same kind of draw with the labels only), and from how many labels does a
+           design beat the answer counted without labels?
+B (main)   Does one quantity, the expected number of labelled rows on which the model's answer is wrong, predict where phase 16's interval
+           fails, in KevDB's outputs under every design and in pgdocket's #18? Does the design matter beyond it, and does the expected
+           number of labelled rows among those that carry half of the estimate's variance account for that? Does phase 21's exact count
+           (E) repair pgdocket's cells?
+C (second) Export the three real joins and KevDB's draws so that pgdocket's estimate --weight can be run on the same rows; the export
+           must reproduce the frozen cells exactly.
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Every result of phases 16-21 (their standards, reports, results files and README sections), including the readings of the weight-only
+  design (QU) against the query-aware design (QC) and the answers counted without labels (p22_plan.md section 1).
+- pgdocket's #18 (docs/research/2026-10-frontier-review.md, harness/jevbench/frontier.py, results/frontier-2026-10/results.json), read on
+  2026-12-12: the coverage of its 45 cells with its own normal interval, and their expected labelled disagreements computed then with its
+  own labels (every cell below .87 had fewer than seven; uniform sampling failed too). No KevDB interval has been computed on its data.
+- The owner's progress and plan of 11 December and pgdocket's own (misc/pgdocket progress and plan.md).
+- Literature checked 2026-12-14 (arXiv to 13 December): Koomullil, "Counting Under Disagreement", arXiv 2611.13215 (9 Nov 2026, v2 22 Nov;
+  text read in part): dollar-weighted totals from LLM labels; stratified PPS on dollars with certainty takes and a difference estimator;
+  a two-phase review in proportion to dollar mass times predicted residual has 42% lower RMSE than dollar-proportional sampling at 100
+  texts, and loses with an uncalibrated predictor; pure Neyman allocation under-covers without a floor on the inclusion probabilities;
+  per-institution intervals under-cover at every size (direct estimate: .90 with about 48 drawn texts per institution, .24 with about
+  3.5), "the direct correction rests on one or two texts". It does not tabulate coverage against the number of sampled texts that carry
+  errors. Also: Mozer, "PPI is the difference estimator", arXiv 2603.19160; Kluger et al., "Prediction-powered inference with imputed
+  covariates and nonuniform sampling", arXiv 2501.18577; Yue and Vance, arXiv 2610.23446 (labels drawn by the labeller's scores); Farahat,
+  arXiv 2611.21207 (audits of AI-labelled treatments). None changes the design of this phase; Koomullil 2026 is credited wherever the
+  weighted draw, the weight-times-residual design or small-group under-coverage is discussed.
+- No PPS cell, no reading against QU, no expected-error count of a KevDB output and no KevDB interval on pgdocket's data has been computed.
+
+DATA (on disk; nothing is downloaded and no model is called)
+- Phase 16: the 15,388 movie reviews (D1) and 3,949 restaurant sentences (D2) with Jev's cached answers and the human labels; frozen cells
+  out/database/p16/cells (primary part).
+- Phase 17: the 20,058 arXiv papers, their citations (merged and arXiv-only tables), Jev's and Kev-0.8B's answers; out/database/p17.
+- Phase 19: the 20,000 Amazon reviews, their votes, Jev's and Kev-0.8B's answers; out/database/p19.
+- Phase 20: part A's 1,934 voted reviews with five models' answers, the four DecideBench tiers with three decision models; out/database/p20.
+- Phase 21: its B1 and B2 cells (E's coverage per output); out/database/p21.
+- pgdocket (~/Projects/Postgres-Jev, read only): results/check-k8s-sig (500 Kubernetes issues: the answers of Jev's choice decision with
+  probabilities, and the labels), loaded with its own harness/jevbench/frontier.py load_check into out/database/p22/pgdocket.k8s.npz at the
+  inventory; results/frontier-2026-10/results.json (its cells' own coverage). Their SHA-256 are frozen with this standard.
+Every input of phases 16-21 is checked against the SHA-256 frozen in its standard before the freeze, and the frozen cells' combined
+hashes are frozen here.
+
+DESIGNS, DRAWS AND ESTIMATES
+Re-read from the frozen cells (unchanged): uniform (U), model confidence (C), group key only (G), weight only (QU) and query-aware (QC);
+S (a fixed number per fifth of p) in phase 20's B1 and B2. QU: u_i = sqrt(sum_k a_ik^2 / h_k^2), water-filled per fold, a uniform fifth
+mixed in (phases 17-20: rows the water-filling caps labelled for certain; phase 16: its own mixture).
+New:
+PPS  QU's u_i water-filled per fold to the budget, with no uniform fifth (rows capped at one labelled for certain; rows of weight 0 never
+     drawn); the estimate uses the labels only: phase 16's estimator with yhat = 0, theta_k = sum_i a_ik x_i y_i / pi_i and
+     V_k = sum_i a_ik^2 x_i y_i^2 (1 - pi_i) / pi_i^2 (Horvitz-Thompson); phase 16's interval (p16_methods.interval) with df = labelled rows
+     with pi < 1, minus one. Drawn with each phase's own U1 of each replication (paired with the frozen designs): phase 16 p16_methods.
+     uniforms(population, r), phase 17 p17_methods.uniforms(query stream, r), phase 19 p19_run.uniforms, phase 20 p20_run.uniforms(1, r).
+     2,000 replications, each phase's budget grid. Cells: phase 16 D1 (Jev) Q3a, Q3b, Q4a, Q4b-1, Q4b-2, Q4b-2t; phase 17 parts A, S1
+     (A1-A3) and S2 (A1, A2); phase 19 parts J and S1 (R1-R3); phase 20 part A, five cheap models (A1-A3).
+No labels: the model's yes answers (p >= .5) and its probabilities, each put through the query's weights (q.truth of the predictions);
+     loss as the cells': mean over outputs of ((answer - truth) / h_k)^2.
+pgdocket's cells: N = 500; one output per answer c (node, api-machinery, scheduling, storage, auth): the share of rows whose label is c;
+     y = 1[label = c], p = the model's probability of c; designs as #18: uniform pi = b/N, active pi = min(1, b u / sum u) with
+     u = 1 - top score + .02, robust .5 uniform + .5 active; budgets 50, 100 and 150; x_i = U1_i < pi_i, U1 the first array of
+     Generator(PCG64(SeedSequence([20261214, c's index 1-5, r]))) (shared by the three designs); folds: the first array of
+     Generator(PCG64(SeedSequence([20261214, 0]))) < .5; bins as phase 16 (p16_data.EDGES). KevDB's estimate as phase 16 (cross-fitted
+     calibration on each fold's labelled rows, p16_methods.single_stage and common) with T (p16_methods.interval) and E (phase 21: where
+     s = min(labelled rows of label 1, of label 0) < 5, the exact count interval: hypergeometric under uniform, worst-case Poisson-binomial
+     under active and robust, p21_methods), 2,000 replications.
+Inclusion chances for B: pibar_i = pi_i for single-stage designs (U, C, QU, QC, S); for G the mean of pi_i = 1 - (1 - pi1)(1 - pi2_i)
+     over the first 200 replications of the cell (U1, U2 as the cell's own).
+
+METRICS
+A, per weighted query (and each phase's control), cheap model and design, from the frozen cells and the PPS cells:
+- labels needed for QU's loss at the phase's primary budget (phase 16: its query's B*; phases 17 and 19: 1,000; phase 20 part A: 200), as
+  a multiple of that budget: p17_methods.labels_needed on the design's loss curve (phase 17's finite-population rule for every phase);
+- the coverage line at the primary budget (phase 16's: mean coverage >= .93 and the 10th percentile over outputs >= .90);
+- QU against QC: the frozen multiple (QC's reference, as each phase reported it);
+- the break-even budget of each design: labels needed to reach the loss of the yes answers counted without labels (the probabilities'
+  loss reported beside).
+B, per output of every frozen cell of phase 16's primary part (D1: Q1, Q2, Q3a, Q3b, Q4a, Q4b-1, Q4b-2, Q4b-2t; D2: Q6), phase 17 (A, S1,
+  S2), phase 19 (J, S1), phase 20 (A, B1, B2) and phase 21 (B1, B2), designs U, C, G, QU, QC and S, every budget; and pgdocket's 45 cells.
+  "Wrong" rows of output k: rows with a_ik > 0 whose human label differs from the model's yes/no answer (p >= .5) in output k's column.
+- lambda_err_k = sum of pibar_i over output k's wrong rows; M_err_k their number; mu_k = sum of pibar_i over the output's rows.
+- lambda_half_k = sum of pibar_i over the fewest wrong rows whose v_i = a_ik^2 (1 - pibar_i) / pibar_i reach half of the wrong rows' total
+  v (largest v first); rows with pibar_i = 1 have v = 0.
+- Assessable outputs: M_err_k >= 1 and mu_k >= 2. Outputs with M_err_k = 0 (and mu_k >= 2) are reported apart.
+- Bins (for lambda_err and lambda_half): below 0.5, 0.5-1, 1-2, 2-5, 5-10, 10-20, 20 and more. Per bin: T's coverage (each output's
+  coverage over the cell's replications) mean, 10th percentile and number of outputs; per design and pooled over designs; E's where phase
+  21 has it. A bin with fewer than 20 outputs is reported, not read.
+- pgdocket's cells: lambda_err, lambda_half and mu from their pi, a wrong row being one whose label differs from the model's answer (its
+  top option, #18's f); coverage with its own interval (replayed with the random numbers above), with T and with E.
+C, per join of phases 17 (part A: Jev, merged citations), 19 (J: Jev) and 20 part A (each of the five models), queries A1/A2 (R1/R2), designs
+  QU and QC at the primary budget: the rows (id, the influence a_ik per output, the model's probability and yes/no answer, the label) and
+  every replication's labelled rows with their pi, and KevDB's estimate and 95% interval per output. Check: the exported replications give
+  each output's coverage exactly as the frozen cell and its mean half-width within 1e-9.
+
+READINGS AND VERDICTS
+A, per query and cheap model (controls reported, not read):
+- the weight does it: every design among U, C and G that meets the coverage line needs at least 1.5x QU's labels, or none of them meets it;
+  "not reliable" if QU misses the line.
+- uncertainty adds: QU needed at least 1.1x QC's labels (the frozen multiple) and QC meets the line; no gain: 0.9-1.1x; costs: below 0.9x.
+- the model adds to the estimate: PPS needs at least 1.5x QU's labels, or misses the line where QU meets it; a little: 1.1-1.5x; nothing:
+  at most 1.1x.
+B:
+- one mechanism: pooled over designs (KevDB's outputs), T's mean coverage is below .93 in every lambda_err bin below 2 and at least .93 in
+  every bin from 10 up (bins with at least 20 outputs).
+- the design matters beyond lambda_err: in at least two lambda_err bins, C's or QC's mean coverage is at least .03 below U's (bins with at
+  least 20 outputs of each design compared); lambda_half accounts for it: binned by lambda_half instead, that gap is below .03 in every such
+  bin.
+- pgdocket: the share of its 45 cells whose coverage (its own interval; T on its data) falls on the same side of .93 as KevDB's pooled mean
+  in its lambda_err bin (descriptive: its coverage was seen). E repairs pgdocket's cells if each of the 45 covers at least .93 with E.
+C: the check passes or the export is not delivered.
+
+EXPECTATIONS (written now, so that they can be wrong)
+1. The weight does it on every weighted query of phases 17, 19 and 20 part A, with every cheap model (known from the frozen readings).
+2. Uncertainty adds on phase 19 and on phase 20 part A's A1 with pplx, flash and Kev-0.8B; no gain on phase 17 (known).
+3. The model adds to the estimate on phases 19 and 20 part A (models 93-95% right); a little or nothing on phase 17, where Jev is wrong on
+   a quarter of the papers.
+4. Without labels the answer is worse than every design's from fewer than 100 labels on phases 17 and 20 part A, where it is off by 6-21
+   points; on phase 19 the break-even budgets are higher.
+5. One mechanism holds: T fails below lambda_err 2 and holds from 10, under every design.
+6. The design matters beyond lambda_err (C and QC cover less than U at the same lambda_err), and lambda_half accounts for the gap.
+7. At their primary budgets, phases 16-19's outputs had lambda_err of 10 or more under every design, except phase 16's rare restaurant
+   predicates (Q6), which is why the failure was not seen before phase 20.
+8. E repairs pgdocket's cells: each of the 45 covers at least .93.
+
+DEVIATIONS FROM THE PLAN (p22_plan.md, 2026-12-12), decided before any phase 22 computation on real labels
+1. B reads the designs every phase shares (U, C, G, QU, QC; S in phase 20), and phase 16's primary part only; phase 16's other designs
+   (QP, D, abae, labels-only, global calibration, three-tier) and sensitivity parts are left out.
+2. G's chances are averaged over the first 200 replications of each cell, not all 2,000.
+3. B's assessable outputs (at least one wrong row and at least two expected labelled rows) and the bins' minimum of 20 outputs are set here;
+   the plan left them open.
+4. Labels needed uses phase 17's finite-population rule for every phase, phase 16 included (as phase 16's README figure does since phase
+   17).
+5. pgdocket's replay: its labels and probabilities come from its own loader; folds and random numbers as stated above.
+6. The export (C) covers Jev for phases 17 and 19 and all five models for phase 20 part A, not every cheap model and table of phase 17.
+
+RULES
+Answers entered by people (and pgdocket's labels) are the truth. The earlier phases' designs, estimates, draws and seeds do not change.
+No phase 22 design or reading runs on real labels before the freeze; the rehearsal runs on the earlier phases' simulated labels
+(P16_REHEARSAL, P17_REHEARSAL, P19_REHEARSAL, P20_REHEARSAL = 1; out/database/p16_rehearsal ... p21_rehearsal) with pgdocket's labels drawn
+from its model's probabilities (Generator(PCG64(SeedSequence([20261214, 9])))), 200 replications per new cell. Scripts:
+experiments/database/p22_inventory.py, p22_methods.py, p22_run.py, p22_report.py, p22_export.py, p22_run.sh, tests/test_p22.py (the
+figures script is
+written after the run and reads results.json only); phases 16-21's methods and run scripts are imported unchanged; pgdocket's loader is
+used once, at the inventory, and nothing in its folder is written. Outputs in out/database/p22 (rehearsal out/database/p22_rehearsal).
+Bugs found after the freeze are fixed, recorded below as deviations, and every affected cell is run again; analyses added after seeing
+results are labelled post hoc. Timestamps come from date. The run is detached from the session; no script is edited while it runs.
+
+2026-12-14T07:05:38Z  Before the run: the inventory, the rehearsal with a failure drill, and the checksums of every script and input. Written before any phase 22 design or reading was run on real labels. With this block the standard is frozen: nothing above it changes.
+
+Inventory (2026-12-14, p22_inventory.py; no result on real labels read): the 143 scripts and inputs frozen in p16.txt-p21.txt match their
+SHA-256. The frozen cells' combined hashes and pgdocket's files are frozen below. pgdocket's answers were loaded with its own loader into
+out/database/p22/pgdocket.k8s.npz (500 rows, ten options); nothing in its folder was written.
+Literature (2026-12-14): see SEEN BEFORE (Koomullil 2026 and others); nothing changed the design.
+Rehearsal (P22_REHEARSAL=1: the earlier phases' simulated labels and their rehearsal cells, pgdocket's labels drawn from its model; 200
+replications per new cell; 14 processes outside the command sandbox, which refuses a process pool): a smoke test of single units from
+06:56Z (20 replications; deleted), then the run from 07:00:32Z. Failure drill: the process group was stopped at 07:01:45Z after 174 units;
+no partial file was left and all 174 were readable; the restart at 07:01:55Z skipped them, and all 455 units finished at 07:02:28Z; the
+export reproduced the rehearsal's frozen cells in 28 of 28 sets (07:03:32Z); the analysis finished at 07:03:38Z. With QC as the
+reference, the re-reading gave the frozen multiples in 29 of 29 queries. No rule of this standard was changed by the rehearsal.
+On the simulated labels (they say nothing about the real results): the readings, bins and pgdocket's 45 cells all computed; most
+assessable outputs come from phase 20's B1 and B2 (176,431 assessable outputs in all).
+Timing: 994 cell-seconds for B and 127 for A and P at 200 replications: about 2,300 cell-seconds at 2,000, a few minutes with 14
+processes, plus the export.
+Tests: tests/test_p22.py 9 passed; with the tests of phases 16-21 and of kevdb.allocation, 137 passed.
+
+Formal run: ./experiments/database/p22_run.sh, detached from the session, outputs in out/database/p22.
+
+Scripts and inputs (sha256), frozen with this block
+0bcb6e0520a2355568cf0060217d267963a0cd4697e70ff6e8c4d8d82baa9157  experiments/database/p22_inventory.py
+91b2f6daf7e8603d2d219e9ccb08f3c1bcbe35244d0eed0e152b2d38ade59299  experiments/database/p22_methods.py
+1f7fd4f3a63248a7c63bbc10f21958cb9eb5217e2e2e269f1079474093a47ade  experiments/database/p22_run.py
+3121a73eded79f1ef40f873cfe5b84c10a97f872ccaeead12847617230d0e283  experiments/database/p22_report.py
+79104b0b736bcf8df10a0f5d9bb84387b7828cfd370fd3fa9b2096478fda76b8  experiments/database/p22_export.py
+50d86177d4071b8dd1c628ff1edefdcbcbde99080d65f117cd058a6d67d18cb8  experiments/database/p22_run.sh
+e6a68a5dd69bd1b7e2f35e1625205b044f04a669dd52e6d8a99b21c31eda94a9  tests/test_p22.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+23446feeba60580c341ed8e64b382924c95441f10c212c4eb8dfe06a2ad9a362  experiments/database/p19_run.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+a79f135a49d8d44b763980c13da5b939f28e96328c22fcd68689604261792c2d  experiments/database/p19_data.py
+(phases 16, 20 and 21's scripts as frozen in p20.txt and p21.txt: p16_data, p16_methods, p16_report, p16_run, p17_methods, p20_data,
+p20_methods, p20_run, p21_methods, p21_run, paths; checked by the inventory)
+5dd78484ea06e4a236cd5ba89714585d571b78e93a9b8d99d3922456b91564ad  out/database/p22/pgdocket.k8s.npz
+47d08e617c7c145a902e9023e0ae174ff7276277b8fa6971062654adb2ec3537  ~/Projects/Postgres-Jev/results/check-k8s-sig/report.json
+9f0c904a0dc5053338dbd98ce6d547022e049e9366eeb6455c8059446a1c2bca  ~/Projects/Postgres-Jev/results/check-k8s-sig/judgments.jsonl
+8c1fc4ca93c49a74ba00cdb27a7cab8cacd890007b98ac4c8d57c103abd7eb71  ~/Projects/Postgres-Jev/results/frontier-2026-10/results.json
+96e97f9888b8c0bc8c9509c6c7c1a8896b849a68f45dc14cc0d4d242b7b73e18  ~/Projects/Postgres-Jev/harness/jevbench/frontier.py
+fb4a2e7251edc09b46c67dbc742ae278f6b00f477f4fbf78660684ffe1f6e724  out/database/p16/cells: 899 cells, sha256 of the sorted lines '<path under cells/> <sha256>\n'
+5ec5ad8c0184a9cecf55fe172777827b4bfcf5008afa5bfcb3b9e58fbe953a23  out/database/p17/cells: 372 cells, the same recipe
+804e6bc20c13e4b35c5fdfe7440b5bc94b31565797096ade23ea3c455556af64  out/database/p19/cells: 240 cells, the same recipe
+8c9c0eef40d6bd9d49d41bbf55fde90b998104c74e7efc7bd13d04a79014248b  out/database/p20/cells: 7,451 cells, the same recipe
+435a0733b16a4b08e838204735064ff4304a809cbfc40b5c471ff3e2f523ff70  out/database/p21/cells: 5,625 cells, the same recipe
+
+2026-12-14T07:11:45Z  Execution record.
+Formal run: 2026-12-14 07:05:44-07:09:50Z, ./experiments/database/p22_run.sh detached (14 processes, outside the command sandbox): 455 of
+455 units (231 PPS cells, 179 lambda units, 45 pgdocket cells; new cells 2,000 replications), 0 errors, 164 s of units; the export
+reproduced the frozen cells in 28 of 28 sets (coverage exactly, half-width within 1e-9); results in out/database/p22 (report.txt,
+results.json, units/, export/). No model was called and nothing was downloaded: $0.
+Primary readings, as the standard defines them:
+A (weighted queries; the controls behave as built). With QC as the reference the re-reading gives the frozen multiples in 29 of 29 queries.
+- Phase 17 (citations; A1, A2; Jev, Kev-0.8B, arXiv-only table): the weight does it on all 6 (on A2 and with Kev-0.8B in validity): U, C
+  and G need 8.5-12.1x QU's labels. Uncertainty: no gain (QU needs 0.99-1.06x QC's). The model adds to the estimate with Jev (PPS needs
+  1.74-1.83x QU's labels), a little with Kev-0.8B (1.40-1.41x).
+- Phase 19 (votes; R1, R2; Jev, Kev-0.8B): the weight does it on all 4, in validity (U, C and G miss the line; they would need 5.2-9.9x).
+  Uncertainty adds (1.18-1.37x). The model adds (PPS 4.6-5.1x).
+- Phase 20 part A (votes; five models): A1, the weight does it in validity with all five (U, C, G 7.2-9.7x); uncertainty adds with pplx
+  (1.80x), flash (1.42x) and Kev-0.8B (1.30x), no gain with elephant (0.95x) and Jev (1.05x); the model adds (PPS 3.05-3.56x). A2: not
+  reliable with all five (QU misses the line, as in phase 20).
+- Phase 16 (semi-synthetic reuse and box office; Jev): the weight does it on Q4b-2 and Q4b-2t (U, C, G 9.1-14.6x), not on Q3b, Q4a and
+  Q4b-1 (G within 0.76-1.30x). Uncertainty adds (1.15-1.19x). The model adds (PPS 3.6-9.3x).
+- Break-even (labels for the loss of the yes answers counted without labels): phase 17 with Jev QU 5-7, QC 5-6, PPS 13-16, U, C, G
+  145-205; phase 20 part A QU and QC under 2, PPS 4-5 (A1), U, C, G 680-1,240; phase 19 QU 200-620, QC 165-455, PPS 1,530-3,270, U, C, G
+  1,450-7,350; with Kev-0.8B on phase 17 the answer without labels is so far off (loss 1,980) that one label or none breaks even.
+B (187,025 assessable outputs; 172,680 more without a wrong row, where T covers .954).
+- T's mean coverage by lambda_err, pooled over designs: .813 (below 0.5), .871, .917, .907, .907, .916, .928 (20 and more): below .93 in
+  every bin. One mechanism: does not hold.
+- The design beyond lambda_err: in one bin only is C's or QC's mean coverage .03 or more below U's (C, 2-5: .031); in the lowest bin C
+  and QC cover more than U (by .061 and .051). The design matters beyond lambda_err: no; lambda_half's reading does not apply.
+- By lambda_half (table, pooled): .823 (below 0.5), .901 (0.5-1), .959, .954, .948, .947, .949.
+- Phase 20-21's outputs by lambda_err, E: .996, .995, .993, .974, .936, .927, .934 (T: .812-.934).
+- Phases 16-19 at their primary budgets, outputs with lambda_err below 10: phase 17 0 of 100 per design; phase 16 106-136 of 146-179 (Q2,
+  Q4a); phase 19 34-36 of 44 (R1, R2).
+- pgdocket (45 cells; coverage with its own interval, T and E): its own interval below .90 in 26 cells, T in 22 (uniform 5, active 11,
+  robust 6), E in 12; E below .93 in 19 (lowest .593, scheduling, active, 100 labels: no switch, so E = T). On the same side of .93 as
+  KevDB's pooled mean in its lambda_err bin: own interval 33 of 45, T 33 of 45. E repairs pgdocket's cells: no. Mean coverage under
+  uniform sampling: own .826, T .892, E .931; under the active design .757, .827, .872.
+C: the export passed (28 of 28 sets).
+Expectations:
+1. Held on phases 17 and 19 and on phase 20's A1. Wrong on phase 20's A2: QU itself misses the line with all five models (as phase 20 had
+   shown; the expectation overlooked it).
+2. Held: uncertainty adds on phase 19 and on A1 with pplx, flash and Kev-0.8B; no gain on phase 17.
+3. Held on phases 19 and 20 part A. Wrong on phase 17 with Jev: the model adds 1.74-1.83x (a little with Kev-0.8B).
+4. Wrong in part: the weighted designs beat the answer without labels from under 20 labels on phases 17 and 20 part A, but the designs that
+   ignore the weight need 145-1,240. Held: on phase 19 the break-even budgets are higher.
+5. Wrong: T's pooled coverage rises with lambda_err but stays below .93 in every bin.
+6. Wrong: the design does not matter beyond lambda_err.
+7. Wrong: phases 16 and 19 had many outputs below lambda_err 10 at their primary budgets; only phase 17's were all at 10 or more.
+8. Wrong: E leaves 19 of pgdocket's 45 cells below .93; in 14 of them it switches in fewer than 3% of the draws (five or more
+   labelled rows of each label), in the other 5 in 8-35%.
+Post hoc (descriptive, after the readings): by lambda_half, T covers .82-.90 on average below 1 and .95-.96 from 1 up, pooled; by design,
+U, C, G, QC and S cover .80-.91 below 1 and .93-.97 from 1 up, QU .94-.96 throughout; 19 of the 22 pgdocket cells where T covers less than .90 have lambda_half below 1 (all of them below 1.8); 5 of the 12 where T
+covers .93 or more also have it below 1.
+Result files (sha256): out/database/p22/report.txt fd5de06e81710de05f1eac50ac247db811b84c9d802960d3eccdc7cd9d311aa2, results.json b6c9d5b2d5f95dbdd6d1fb9dcbbfb1d1d2a46698d7c9f14bea92c009caa17ed4,
+export/check.json b789841deb7276025bd796d9ca222657f97f2d910802eb969e3d8eeca53f996a.

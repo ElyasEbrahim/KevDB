@@ -1,4 +1,4 @@
-# Decision models inside DuckDB (phases 0–20)
+# Decision models inside DuckDB (phases 0–23)
 
 This folder holds the experiments behind `kevdb`'s SQL functions (`src/kevdb/`): decision models executed as DuckDB
 functions for semantic predicates, and their probabilities used as "semantic statistics" by the database.
@@ -7,12 +7,15 @@ Phases 0–5 use the hosted Jev API (TypeSafe AI's decision model, which answers
 questions with probabilities) and generative LLMs. From phase 6 on the subject is the open, Jev-compatible models that
 run on a laptop. Phases 0–5 ran on 2026-10-07, phase 6 on 2026-10-11, phase 7 on 2026-10-12/13, phases 8 and 9 on
 2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31,
-phase 17 on 2026-11-01, phases 18 and 19 on 2026-11-13 and phase 20 on 2026-12-11 (phase 15 is a plan on hold, not in
-this repository). Phase 16 asks
+phase 17 on 2026-11-01, phases 18 and 19 on 2026-11-13, phase 20 on 2026-12-11, phase 21 on 2026-12-12, phase 22 on
+2026-12-14 and phase 23 on 2026-12-14 and 15 (phase 15 is a plan on hold, not in this repository). Phase 16 asks
 which rows of a query deserve the expensive answer and replays the answers collected in phases 2–6; phase 17 asks the same on a
 real join, arXiv papers and their citations; phase 18 tries another kind of confidence sequence for labelling until a requirement
 is met and measures the Monte Carlo error of phases 16–17; phase 19 repeats phase 17 on a second join, product reviews and
-their helpful votes; phase 20 tests these results on IBM's DecideBench, against the engine built for it.
+their helpful votes; phase 20 tests these results on IBM's DecideBench, against the engine built for it; phase 21
+repairs the per-group intervals that phase 20 found too narrow for rare labels; phase 22 re-reads phases 16–21 against
+the weighted draw and asks where per-group intervals break; phase 23 audits, blind, whether phase 16's disagreements are
+the model's errors or the label's.
 Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
@@ -20,7 +23,7 @@ was collected. Results added after seeing the data are marked as post hoc.
 
 ## Summary
 
-**Spending labels by the query (phases 16–20)**
+**Spending labels by the query (phases 16–23)**
 
 - **Row accuracy says little about the final answer.** With 91% of the movie reviews right, Jev's share of positive
   reviews is 5.9 points low, a quarter of the movies are off by more than 10 points, and the bias differs by movie,
@@ -53,6 +56,19 @@ was collected. Results added after seeing the data are marked as post hoc.
   at its engine's budget of 200 labels per atom, DecideSQL's intervals for per-group counts meet the coverage line on 10
   of 108 count queries; design-based intervals from the same labels meet it on 74–88. They fail where a group has only a
   few positives, as on the small vehicle tier (phase 20).
+- **Rare labels in small groups need an exact interval.** With 20% of the texts labelled, the per-group interval of
+  phases 16–20 covers the worst tenth of such groups 46–86% of the time, and less as labels grow. An exact count
+  wherever a group has fewer than five labelled rows of either label makes the intervals valid under all five designs
+  tried, at most 10% wider under uniform sampling (10.2% at one budget) and up to 1.44× at some budgets under the
+  query-aware design (phase 21).
+- **Against the weighted draw, the model's answers count more than its uncertainty.** On three real joins the designs
+  that ignore the record's weight need 8.5–12× the labels of drawing by weight, or miss the coverage line; drawn by
+  weight but estimated from the labels alone, the answers need 1.4–5.1×; the model's uncertainty in the design adds
+  1.2–1.8× on votes and nothing on citations. No count of labelled errors fixed in advance says where the per-group
+  interval fails (phase 22).
+- **Many of the model's "errors" are the label's.** Read blind, the review text sides with Jev's answer on 35% of its
+  1,362 disagreements with the critics' scores and with the score on 22%, and does not say on the rest; where Jev was
+  confident, it sides with Jev on 76% (phase 23).
 - **A third join, five models, the same answer for the vote-weighted share.** On 1,934 product reviews weighted by their
   helpful votes, only the query-aware design covers the vote-weighted share of 4–5 star reviews, with each of three IBM
   decision models, Jev and Kev-0.8B; the others cover 10–25%. Per review year it holds with one model of five (phase 20).
@@ -1555,6 +1571,227 @@ Cost: Jev $0.036 for 1,934 reviews (official API, 0.86 million input tokens); Ke
 177 MB archive, its code and DecideSQL's (10 MB), and the first 153 MB of the 22.6 GB Electronics file. Machine time of the
 run: 53 minutes for 7,451 settings × 2,000 draws with 14 processes.
 
+### Phase 21: can the per-group intervals be made valid for rare labels?
+
+Phase 20 found that the per-group 95% interval used since phase 16, and by `kevdb.allocation`, falls short where a group
+has only a few rows of one label: when none of them is labelled, the interval sees no error and collapses. This phase
+replays phase 20's draws with other intervals and asks whether one is valid on such groups without being wider
+elsewhere, including under the query-aware design, whose rows have unequal chances of being labelled. Criteria:
+[protocol/p21.txt](protocol/p21.txt), frozen before any rule was run on real labels; the plan and the check of earlier
+work: [protocol/p21_plan.md](protocol/p21_plan.md).
+
+**Data and draws.** Phase 20's 5,625 cells, replayed: the counts per group and shares per root on DecideBench's four
+tiers with three decision models, under uniform, model-confidence, group-key, query-aware and fixed-per-fifth sampling,
+and the third join with five models. The labels drawn, the estimates and the 2,000 draws per cell are phase 20's; only
+the interval changes. In every cell phase 16's interval reproduced phase 20's results exactly.
+
+**Intervals.** Besides phase 16's interval (T):
+- D, the sure bound: where a group has fewer than five labelled rows, its share lies between what the labelled rows show
+  and that plus every unlabelled row; elsewhere T, cut to that range.
+- F, a variance floor: T, with the variance never below what it would be if each label were a coin with the model's
+  calibrated probability, over every row of the group.
+- W, Wilson's score interval on the effective number of labelled rows (Korn and Graubard's method).
+- E, an exact count: T, except where a group has fewer than five labelled rows of either label. There it is the exact
+  interval for that label's count; under unequal chances of labelling it assumes the worst placement of the label's
+  unlabelled rows, and so stays exact.
+- B, betting: as E, with phase 18's betting confidence sequence in place of the exact interval (uniform sampling only).
+
+**Readings.** A rare-label group has at least one row of its rarer label but expects fewer than five of them labelled,
+and at least two labelled rows in all. A rule is valid on rare labels if it meets phase 16's coverage line (mean
+coverage at least 93%, the worst tenth of the groups at least 90%) on them and on the other groups at every budget. It
+keeps its width if on well-sampled groups it is at most 10% wider than T. It repairs T if both hold on every tier.
+
+**Result: phase 16's interval fails on rare labels under every design, and more so as labels grow. An exact count where
+a group has fewer than five labelled rows of either label makes the intervals valid under all five designs, at most 10%
+wider under uniform sampling (10.2% at one budget) and up to 1.44× at some budgets under the query-aware design. Wilson's
+interval and the sure bound do not suffice; the variance floor and betting are valid but wider.**
+
+![Each interval at its worst](report/figures/p21_rules.en.png)
+
+*Each rule at its worst over the four tiers and every budget: the coverage of the worst tenth of rare-label groups,
+against the largest width on well-sampled groups relative to phase 16's interval (T). Shaded: valid and at most 10%
+wider. Betting was run under uniform sampling only.*
+
+![Coverage of rare-label groups by the number of labels](report/figures/p21_budget.en.png)
+
+*Coverage of the worst tenth of rare-label groups by the number of labels: phase 16's interval falls as labels grow,
+the exact count stays near 99%.*
+
+![The price of validity under the query-aware design](report/figures/p21_price.en.png)
+
+*The exact interval's upper end for a group's rarer label when none of its rows is labelled, averaged over rare-label
+groups: under the query-aware design 0.8–1.8× its value under uniform sampling. Which groups count as rare-label
+differs between the designs, so the two lines are not paired group by group.*
+
+- **Phase 16's interval misses more as labels grow.** Under uniform sampling at 20% of the tier, a tenth of the
+  rare-label groups are covered 48% of the time or less on Vehicles S, 46% on Vehicles M, 86% on Movies S and 71% on
+  Products S (77–95% on average). Under the query-aware design it holds on Products S only, and on the vehicle tiers
+  falls to 62% and 54%.
+- **The exact count repairs it.** It covers rare-label groups at least 98.9% of the time on average and 97.5% in the
+  worst tenth, at every tier and budget under uniform sampling (99.3% and 98.3% under the query-aware design), and is
+  valid under the other three designs too. On well-sampled groups it is at most 6% wider under uniform sampling except on
+  Movies S at 200 labels (10.2%), so its verdict is "valid, wider" in 55% of the Monte Carlo resamples and "repairs" in
+  the rest; with a fixed number per fifth it repairs. Under the query-aware design it is within 2% of T at the largest
+  budgets but 17–44% wider at three budgets, where well-sampled groups still have fewer than five labelled rows of a
+  label in many draws.
+- **Validity costs little more under the query-aware design.** Where none of a group's rare rows is labelled, the exact
+  interval reaches 0.8–1.8× as high as under uniform sampling, not the 3–6× expected. A likely reason (post hoc): a
+  share cannot exceed 1, and under uniform sampling the upper end already averages 36–77%.
+- **The other repairs are wider, or not valid.** The variance floor is valid on every tier under both designs but
+  11–21% wider under uniform sampling and 16–33% under the query-aware design; betting is valid and up to 19% wider.
+  Wilson's interval falls below the worst-tenth line as labels grow (89–90% at 20% of the tier; 86% on Products S at
+  200 labels) and holds only on Movies S and Products S under the query-aware design; the sure bound holds on one or
+  two tiers.
+- **HAVING answers stay honest, and phase 20's open readings close.** For "groups with at least k" (T7), every rule's
+  answers are honest on all 72 instances under every design; the exact count decides 43% of the groups under uniform
+  sampling, T 48%. Read with the exact count, the variance floor or Wilson's interval, none of phase 20's 108 count
+  readings is left "not reliable": the query-aware design pays off on 66 (41 with T) and not on 42 (27).
+- **Weighted shares (the third join).** The exact count does not apply to weighted outputs. Wilson's interval and the
+  sure bound keep the vote-weighted share as it was, with all five models; the variance floor is 1.1–2.6× wider there,
+  and repairs the per-year shares with four of the five models (with the fifth, T already holds at 200 labels) at
+  1.3–1.8× T's width at 200 labels.
+- **Against the expectations written before the run.** As expected: T fails on every tier under uniform sampling; the
+  exact count, the variance floor and betting are valid on rare labels on every tier; the sure bound is at best partial;
+  every rule keeps HAVING answers honest, and the valid ones decide fewer groups than T. Not as expected: the exact
+  count, the variance floor and betting are more than 10% wider somewhere (the exact count under uniform sampling by
+  0.2 points); validity costs 0.8–1.8× under the query-aware design, not 3–6×; T holds on Products S under the
+  query-aware design; and Wilson's interval fails under uniform sampling.
+
+**What it means for `kevdb`.** For per-group counts and shares, use an exact count interval wherever a group has fewer
+than five labelled rows of either label: it closes the gap phase 20 found under every design, at little cost in width
+under uniform sampling and up to 44% at some budgets under the query-aware design. For weighted shares there is no exact
+interval here; the variance floor is the valid choice, at 1.3–1.8× the width. `kevdb.allocation` is unchanged in this
+phase.
+
+Cost: none; no model was called and nothing was downloaded. Machine time of the run: 2.5 hours for 5,625 settings ×
+2,000 draws with 14 processes.
+
+### Phase 22: the weighted draw as the baseline, and where intervals break
+
+Two questions for the analysis paper. Phases 16–20 compared every design with the query-aware one; the plain baseline is
+the weighted draw, labels drawn in proportion to each record's weight in the answer (Kim 2026; `kevdb.allocation`
+without the model's uncertainty). What does each design need against it, and what does the model add, in the design
+and in the estimate? Second, labelling where the model is unsure broke the coverage of pgdocket's counts (its #18) but
+not of phases 16–19: is there one quantity that says where intervals break? Criteria:
+[protocol/p22.txt](protocol/p22.txt), frozen before any design or reading was run on real labels; the plan:
+[protocol/p22_plan.md](protocol/p22_plan.md). Close earlier work found on the way: Koomullil (arXiv 2611.13215, November
+2026) draws reviews of dollar-weighted totals in proportion to dollars times the predicted error, with 42% lower error
+than drawing by dollars alone, and reports per-group intervals that under-cover in small groups.
+
+**Data and designs.** The frozen cells of phases 16–21, re-read with the weighted draw (QU) as the reference. New: the
+same weighted draw with the labels only (no model in the estimate, no uniform fifth), on every weighted query, 2,000
+draws paired with the earlier designs; and each model's answers counted without labels. For every output of every
+cell, the expected number of labelled rows on which the model is wrong (λ_err), and of those carrying half of the
+estimate's variance (λ_half). pgdocket's 45 cells of #18 (500 Kubernetes issues, read only) replayed with phase 16's
+interval and phase 21's exact count.
+
+**Result: on the three real joins the record's weight does most of the work and the model's answers in the estimate
+do the rest. Designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on votes;
+the weighted draw without the model needs 1.4–5.1×; the model's uncertainty adds 1.2–1.8× on votes and nothing on
+citations. Where intervals break is not predicted by the number of labelled errors, and the exact count does not repair
+pgdocket's uncertainty-guided cells.**
+
+![Labels each design needs relative to the weighted draw](report/figures/p22_baseline.en.png)
+
+*Labels each design needs for the weighted draw's error at the phase's primary budget (1,000 labels; DecideBench 200),
+relative to the weighted draw. Hollow: the design's intervals miss the coverage line there. \* Simulated reuse
+(phase 16).*
+
+![Labels needed to beat the answer without labels](report/figures/p22_breakeven.en.png)
+
+*Labels each design needs before its typical error is below that of Jev's yes answers counted without any label.*
+
+![Coverage against the expected labelled rows where the model is wrong](report/figures/p22_lambda.en.png)
+
+*Coverage of phase 16's interval by the expected number of labelled rows where the model is wrong (left), and of those
+that carry half of the estimate's variance (right): mean over all outputs of phases 16–21 in each range (94% of them
+from DecideBench's per-group queries), and pgdocket's 45 cells. Dashed: 93%.*
+
+- **The weight does it on every real join.** On citations the designs that ignore it need 8.5–12× the weighted draw's
+  labels, on votes they miss the coverage line (they would need 5.2–9.9× on Amazon, 7.2–9.7× on DecideBench). Per
+  review year on DecideBench the weighted draw itself misses the line, with all five models, as in phase 20. On phase
+  16's movie reviews the weight pays off only with heavy simulated reuse (9–15×); for box-office weights, the genre join
+  and light reuse the group key is within 0.76–1.30×.
+- **The model counts more in the estimate than in the design.** Drawn by weight, with no uniform fifth, and estimated
+  from the labels alone, the answers need 1.7–1.8× the labels on citations with Jev (1.4× with Kev-0.8B), 4.6–5.1× on Amazon votes and 3.1–3.6× on
+  DecideBench. The model's uncertainty in the design adds 1.18–1.37× on Amazon, 1.30–1.80× with three of five models on
+  DecideBench, and nothing on citations (0.99–1.06×).
+- **A few labels drawn by weight beat the answer without labels.** On citations the weighted draw and the query-aware
+  design beat Jev's counted answers from 5–7 labels, on DecideBench's overall share from under 2; the designs that ignore
+  the weight need 145–205 and 680–1,240.
+  On Amazon, where Jev's counted answers are close, it takes 165–620 labels (1,450–7,350 when the weight is ignored).
+- **No single count of labelled errors says where the interval fails.** Over all outputs, phase 16's interval covers
+  81% of the time below half an expected labelled error and still only 93% with 20 or more; the design adds nothing
+  beyond that count. By λ_half the means split more sharply, 82–90% below 1 and 95–96% from 1 up, but per phase
+  (post hoc) the split holds on citations, votes and DecideBench and not on phase 16, whose outputs with λ_half below 1
+  cover 97% of the time.
+- **KevDB's interval does not rescue pgdocket's uncertainty-guided cells.** On pgdocket's data with uniform labels,
+  phase 16's interval covers 89% of the time on average (pgdocket's own 83%, the exact count 93%). Under its
+  uncertainty-guided design both fail (83% and 76%), and the exact count leaves 19 of the 45 cells below 93% (lowest
+  59%): in 14 of them it applies in fewer than 3% of the draws, because every label has five or more labelled rows. 19
+  of the 22 cells where phase 16's interval covers less than 90% have λ_half below 1 (post hoc).
+- **Against the expectations written before the run.** As expected: the weight does it on citations, Amazon votes and
+  DecideBench's overall share; the model's uncertainty adds on votes and not on citations; the model in the estimate
+  adds on votes. Not as expected: per review year on DecideBench the weighted draw is not reliable; the model in the
+  estimate also adds on citations with Jev; designs that ignore the weight need hundreds of labels to beat the answer
+  without labels; one count of labelled errors does not explain coverage, and the design adds nothing beyond it;
+  phases 16 and 19 had many outputs with few labelled errors at their primary budgets; the exact count does not repair
+  pgdocket's cells.
+
+**What it means for `kevdb` and the paper.** The baseline is the weighted draw, credited to Kim (2026), with
+Koomullil (2026) for weight times the predicted error. What these phases add is evidence on three real joins: the
+weight carries the gain, the model's answers in the estimate are worth 1.4–5.1× the labels, and its uncertainty in the
+design is worth up to 1.8× where the model is mostly right. On check 2 of the owner's plan: the two projects do not
+contradict each other. pgdocket's uncertainty-guided cells fail with KevDB's own interval too, so the difference lies in
+the data and designs measured, not in the estimator; no count of labelled errors fixed in advance predicts the
+failures. KevDB's three joins, with every draw of the weighted and query-aware designs, are exported for pgdocket's
+`estimate --weight` (`out/database/p22/export`, local only, no text); the export reproduces the frozen cells exactly.
+`kevdb.allocation` is unchanged.
+
+Cost: none; no model was called and nothing was downloaded. Machine time of the run: 4 minutes with 14 processes.
+
+### Phase 23: are the movie-review "errors" the model's or the label's?
+
+Phases 16–22 count every disagreement between Jev's answer and a critic's score as Jev's error. A review in this data is
+a short quote (median 146 characters), while the score belongs to the critic's whole review. This phase reads a blind
+sample of the disagreements to see how often the quote itself reads the way Jev answered. Criteria:
+[protocol/p23.txt](protocol/p23.txt), frozen before any review was read; the plan:
+[protocol/p23_plan.md](protocol/p23_plan.md).
+
+**Data and procedure.** Of phase 16's 15,388 movie reviews, Jev's yes/no answer differs from the critic's score on
+1,362 (8.9%). All 119 where Jev was confident (P(positive) at least .9 or at most .1), 131 of the other 1,243, and 50
+agreements as controls were shuffled and shown one at a time as text only, with no movie, critic, score or answer. The
+owner answered Jev's question, "Is the movie review positive?": positive, negative, or can't tell from the text. Shares
+over the 1,362 combine the two strata; their 95% intervals come from the less confident stratum's sample.
+
+**Result: most of Jev's disagreements with the critics' scores are not misreadings. The text reads as the critic scored
+it on 22% of them, as Jev answered on 35%, and does not say on 43%. Where Jev was confident, the text sides with Jev on
+76% and with the score on 4%.**
+
+![How the review text reads where Jev and the critic's score disagree](report/figures/p23_audit.en.png)
+
+*How one reader read the review text alone, for the disagreements between Jev's answer and the critic's score. The
+confident row is every such review; the other two are estimates from the sample.*
+
+- **The text sides with Jev on a material share.** 35% of the 1,362 disagreements [28–42%]: 76% of the 119 where Jev
+  was confident, 31% of the others [24–38%].
+- **Jev misread about a fifth.** The text reads as the critic scored it on 22% [16–29%], and on 4% of the confident ones.
+- **The reader is not the source.** On the 50 agreements the reading departed from the score once (2%) and could not
+  tell twice.
+- **Against a reader of the same text Jev agrees more often than against the scores:** on 95% of the reviews with the
+  unclear ones left out (89% if they count against Jev), against 91% with the scores.
+- **Against the expectations written before the reading.** As expected: the share siding with Jev is material, larger
+  where Jev was confident, and well above the reader's departures on agreements. Not as expected: the text did not say
+  on 43% of the disagreements (15–30% expected), and the two directions of disagreement do not differ.
+
+**What it means for `kevdb` and the paper.** The truth of phases 16–22 stays the critic's score, so their estimands, the
+shares of positive scores, are unchanged. What changes is the wording: on these reviews the "model errors" are
+disagreements with a score that the quoted text often does not support, and the confident errors behind the interval
+failures of phases 20–22 are mostly quotes that read as Jev answered. The paper should call them disagreements with the
+label, defined as the truth, not misreadings by the model.
+
+Cost: none; no model was called and nothing was downloaded. The owner's reading took under 50 minutes.
+
 ## Limitations
 
 - Two datasets and one LLM as upper model. The published systems' times and costs were measured in 2025 with Gemini 2.5
@@ -1643,6 +1880,20 @@ run: 53 minutes for 7,451 settings × 2,000 draws with 14 processes.
   The third join's population is a sample of Electronics (DecideBench samples products by their number of reviews), and
   one review carries 29% of the votes. The decision models may have seen these public reviews in training. The Amazon
   data state no license and are used locally only.
+- Phase 21: a replay of phase 20's draws only, on DecideBench's tiers and decision models, at phase 20's budgets. The
+  exact interval covers unweighted per-group counts and shares; for weighted shares only the variance floor was valid.
+  The rare-label class uses each row's average chance of being labelled, which an analyst does not know in advance; it
+  sorts the groups for the analysis, while the rules switch on the labelled rows alone. The width readings rest on 20 to
+  a few hundred well-sampled groups per budget (the exact count's 10.2% on 30). Betting ran under uniform sampling only.
+- Phase 22: most of the comparison with the weighted draw re-reads numbers phases 16–20 had published; new are the
+  labels-only weighted draw and the answers without labels. The readings of where intervals break pool every output of
+  phases 16–21, and 94% of them are DecideBench's per-group outputs; the splits by phase are post hoc. pgdocket's 45
+  cells had been seen with its own interval before the standard was written. G's chances are averaged over 200 draws.
+  The export carries no text and stays local, since the Amazon reviews state no license.
+- Phase 23: one reader, the owner, who knows the project; blinding hides which reviews are disagreements but not how
+  ambiguous a text is. The quotes are not the whole reviews, so "the text reads as Jev answered" says the quote misleads,
+  not that the critic's score is wrong. With 43% unclear, the shares siding with the score or with Jev are each lower
+  bounds. The texts state no license and stay local.
 - Phase 9: 128 reviews of one movie and one pair of opposite questions; the truth is the critics' overall verdict, not the
   text's sentiment, so no form reaches a high F1. Pairs are not independent, so intervals resample reviews. Kev-4B ran one
   question and one k. Times measured once. Packing with the second review kept in the state (phase 8's S) was not tested,
@@ -1737,6 +1988,18 @@ The primary analysis, success criteria and stopping rules of each phase were wri
   independently it was identical to the uniform design); the "valid from" budgets and coverage by count were added;
   the LLM reading moved to 20% of the tier, among queries where the intervals cover the LLM's own answers; every tier
   runs 2,000 draws. protocol/p20.txt records all of them.
+- Phase 21 ran without deviation after its freeze, in one go; phase 16's interval reproduced phase 20 in every cell.
+  Before the freeze it differed from its plan in one rule: where no labelled row of a group has one of the labels,
+  Wilson's interval uses the labelled rows' own share instead of the estimate, which on simulated labels left out a
+  share of 0. The cases the plan left open were settled; protocol/p21.txt records both.
+- Phase 22 ran without deviation after its freeze, in one go. Before the freeze it differed from its plan in six points
+  (protocol/p22.txt, DEVIATIONS): the break-down by wrong rows reads the designs every phase shares and phase 16's
+  primary part only; G's chances come from 200 draws; the assessable outputs and the bins' minimum of 20 were set;
+  labels needed uses phase 17's finite-population rule for every phase; pgdocket's replay uses its own loader; the
+  export covers Jev on phases 17 and 19 and all five models on phase 20.
+- Phase 23 ran without deviation after its freeze. Before it, the first draw used the cutoff p ≤ 1 − .9, which floating
+  point puts just below .1, and found 104 confident disagreements instead of 119; its files were deleted unopened and the
+  sample drawn again as the standard says. protocol/p23.txt records it.
 - The follow-up's size was set by the remaining balance. OpenRouter reserves credit per in-flight request based on its
   output limit and rejects concurrent requests when the balance is low, so collection took three runs (lower output
   limit, less concurrency, waiting after rejections); no answer was analysed between them.
@@ -1864,11 +2127,28 @@ P7_NO_REPORT=1 ./experiments/database/p7_run.sh --model kev-0.8b && P7_MODEL=kev
 ./experiments/database/p20_run.sh --rehearsal                     # optional: the whole run on simulated labels (P20_REPS=200 for a quick one)
 ./experiments/database/p20_run.sh                                 # about 53 min with 14 processes; out/database/p20/report.txt
 .venv/bin/python experiments/database/p20_figures.py              # the four figures, into report/figures/
+
+# Phase 21: per-group intervals for rare labels. Replays phase 20's cells (run phase 20 first); no API key, no model, free
+./experiments/database/p21_run.sh --rehearsal                     # optional: the whole run on phase 20's simulated labels, 200 draws per cell (about 15 min)
+./experiments/database/p21_run.sh                                 # about 2.5 hours with 14 processes; out/database/p21/report.txt
+.venv/bin/python experiments/database/p21_figures.py              # the three figures, into report/figures/
+
+# Phase 22: the weighted draw as the baseline, and where intervals break. Replays phases 16-21's cells and pgdocket's #18 (read only); no API key, no model, free
+.venv/bin/python experiments/database/p22_inventory.py --pgdocket path/to/pgdocket   # checksums, and pgdocket's stored answers into out/database/p22
+./experiments/database/p22_run.sh --rehearsal                     # optional: the whole run on simulated labels, about 3 min
+./experiments/database/p22_run.sh                                 # about 5 min with 14 processes; out/database/p22/report.txt and export/
+.venv/bin/python experiments/database/p22_figures.py              # the three figures, into report/figures/
+
+# Phase 23: a blind audit of phase 16's disagreements. Reads phase 16's data; needs a person to read 300 reviews; free
+.venv/bin/python experiments/database/p23_sample.py               # the sample, the reading page and the key, into out/database/p23
+# open out/database/p23/audit.html in a browser, answer the 300 reviews, save the export as out/database/p23/labels.csv
+.venv/bin/python experiments/database/p23_report.py               # the readings; out/database/p23/report.txt
+.venv/bin/python experiments/database/p23_figures.py              # the figure, into report/figures/
 ```
 
 The actual cost of running everything: Jev about $3.4 (plus $0.45 for phase 6, $0.03 for phase 7, $1.29 for phase 8,
-$1.31 for phase 9, $0.62 for phase 17, $0.33 for phase 19 and $0.04 for phase 20; phases 10–16 and 18 used no paid
-service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
+$1.31 for phase 9, $0.62 for phase 17, $0.33 for phase 19 and $0.04 for phase 20; phases 10–16, 18 and 21–23 used no
+paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
 `report.txt` or similarly named text file per phase.
 
 ## Report
