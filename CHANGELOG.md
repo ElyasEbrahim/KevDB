@@ -99,6 +99,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   queries); where none is, the design is unchanged. Tests check that it reproduces phase 17's design exactly, and phase
   16's where nothing is capped. The savings in `docs/allocation.md` are re-measured with this rule on phase 16's data
   (`experiments/database/p17_posthoc.py`, post hoc), counting at most as many labels as there are rows.
+- `kevdb.allocation` gives phase 21's exact interval for a group's count where fewer than five labelled rows of an
+  unweighted group carry its rarer label, instead of the t interval, which under this design covered the worst tenth of
+  such groups as little as 54% of the time in phase 21 (the exact interval at least 98.3%). The interval is
+  hypergeometric when every row of the group had the same chance of a label, otherwise the worst case over which
+  unlabelled rows carry it; weighted shares keep the t interval. A new column, `interval`, says `t` or `exact`. Tests
+  check it against `experiments/database/p21_methods.py`; documented in `docs/allocation.md`.
 
 ### Fixed
 

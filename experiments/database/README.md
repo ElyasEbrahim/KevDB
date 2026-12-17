@@ -1672,7 +1672,7 @@ differs between the designs, so the two lines are not paired group by group.*
 than five labelled rows of either label: it closes the gap phase 20 found under every design, at little cost in width
 under uniform sampling and up to 44% at some budgets under the query-aware design. For weighted shares there is no exact
 interval here; the variance floor is the valid choice, at 1.3–1.8× the width. `kevdb.allocation` is unchanged in this
-phase.
+phase; it has given the exact count since 17 December 2026 ([docs/allocation.md](../../docs/allocation.md)).
 
 Cost: none; no model was called and nothing was downloaded. Machine time of the run: 2.5 hours for 5,625 settings ×
 2,000 draws with 14 processes.
