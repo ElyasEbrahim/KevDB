@@ -35,7 +35,8 @@ stopping rules written before the run, followed by notes on deviations appended 
 | `p22_plan.md` | phase 22 plan: three of the checks in the owner's progress plan of 11 December (the weighted draw as baseline, the coverage contradiction with pgdocket, the export for pgdocket). `p22.txt` prevails on criteria |
 | `p23.txt` | are phase 16's disagreements between Jev and the critics' scores the model's errors or the label's? A blind reading of 300 reviews (written and frozen 2026-12-14 before any review was read, read by the owner, analysed 2026-12-15; the freeze block and the execution record are in it) |
 | `p23_plan.md` | phase 23 plan: the sample, the blinding and the readings. `p23.txt` prevails on criteria |
-| `p24_plan.md` | phase 24 plan: how much the paper's numbers rest on a few reviews, a lenient coverage line and simulation noise (Kish's effective sample size, the vote joins without their most-voted reviews, a stricter coverage line, Monte Carlo errors), and a second, independent reader for 100 of phase 23's reviews (approved 2026-12-15 with its recommended choices; not yet frozen or run) |
+| `p24.txt` | do the numbers of phases 17–22 rest on a few reviews, a lenient coverage line or simulation noise? Kish's effective number of rows, the helpful-vote joins without their most-voted reviews, a strict line (mean 94%, 10th percentile 92%), Monte Carlo errors of the headline numbers, and a second reader for 100 of phase 23's reviews (written 2026-12-16 before any phase 24 reading was run on real labels, frozen 2026-12-17 before the run, then run; the second reading is pending; the deviations from the plan, the freeze block and the execution record are in it) |
+| `p24_plan.md` | phase 24 plan: the four checks of the owner's evaluation of 15 December and the second reader. `p24.txt` prevails on criteria |
 
 ## Paths and checksums
 

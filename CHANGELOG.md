@@ -74,11 +74,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   scores. Results in `experiments/database/README.md`, plan in `experiments/database/protocol/p23_plan.md`, protocol and
   execution record in `experiments/database/protocol/p23.txt`, scripts `experiments/database/p23_*` and
   `tests/test_p23.py`.
-- The plan for phase 24, approved and not yet run (`experiments/database/protocol/p24_plan.md`): how much the paper's
-  numbers rest on a few reviews, a lenient coverage line and simulation noise. It covers Kish's effective sample size of
-  the weights, the two helpful-vote joins without their most-voted reviews, the conclusions at a stricter coverage line
-  (mean at least .94, 10th percentile at least .92), Monte Carlo errors of the headline numbers, and a second,
-  independent reader for 100 of phase 23's reviews. No model call.
+- Phase 24 of the database experiments, run and analysed: how much the numbers of phases 17–22 rest on a few reviews, a
+  lenient coverage line and simulation noise. With the 1, 10 or 1% most-voted reviews of each category left out, the
+  designs that ignore the votes still need more labels than the weighted draw on both helpful-vote joins, with every
+  model: 1.8–5.6× without the top 1%, against 5.2–9.9× with every review. At a stricter coverage line (mean at least
+  94%, 10th percentile at least 92%) the readings on citations and Amazon votes stand, and on DecideBench's vote-weighted
+  share the weighted draw misses it with four of five models; DecideSQL's count intervals meet it on 8 of 108 queries,
+  design-based ones on 64–84. Monte Carlo standard errors of the headline multiples are under 3%. The sample for a
+  second reader of 100 of phase 23's reviews is drawn; that reading is pending. No model called, $0; results in
+  `experiments/database/README.md`, plan in `experiments/database/protocol/p24_plan.md`, protocol and execution record
+  in `experiments/database/protocol/p24.txt`, scripts `experiments/database/p24_*` and `tests/test_p24.py`.
 
 ### Changed
 

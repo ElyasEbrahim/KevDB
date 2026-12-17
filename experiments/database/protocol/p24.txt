@@ -1,0 +1,362 @@
+2026-12-16T11:57:28Z  written before any phase 24 reading was run on real labels. Status: the standard of phase 24, not yet frozen; a dated block with the checksums of the scripts and inputs, the rehearsal's result and part E's sample is appended before the run, and from then on nothing above that block changes. Where it differs from p24_plan.md, this file prevails (DEVIATIONS FROM THE PLAN below).
+
+Phase 24: how much the paper's numbers rest on a few reviews, a lenient coverage line and simulation noise, and a second reader for phase
+23 (the four checks and the second reader of the owner's evaluation of 15 December; p24_plan.md).
+
+The owner's instructions: on 2026-12-15, "Yes, commit and push, and go with your recommendations" (p24_plan.md approved with the choices of
+its section 8: the strict line at mean .94 and 10th percentile .92; k = 1, 10 and the top 1% of each category; DecideSQL's planner not
+replayed; the second reader reads on the owner's machine); on 2026-12-16, "Yes, start phase 24 now!" (the start of this phase).
+
+QUESTIONS
+A   How concentrated are the weights? Kish's effective number of rows per weighted output, on citations and on both vote joins.
+B   Does C1 rest on a few reviews? Phase 22's readings on the two vote joins, with the 1, 10 and top 1% most-voted reviews of each
+    category left out.
+C   Do the conclusions of C1-C3 hold at a stricter coverage line (mean at least .94, 10th percentile at least .92)?
+D   How large is the Monte Carlo error of each headline number, and how often does its verdict hold under resampling?
+E   Does phase 23's reading hold with a second, independent reader of 100 of its 300 items?
+
+SEEN BEFORE THIS STANDARD (disclosed)
+- Every result of phases 16-23 (standards, reports, results files, README sections), including every number of part D's table and the
+  coverage of phases 16-22 at the paper's line; the owner's evaluation of 15 December (not in this repository) and check 3 (DecideSQL's code
+  and report, 15 December).
+- The label-free inventory of 16 December, computed before this standard (no label read). Phase 19: 20,000 reviews, 119,890 votes; per
+  category: reviews, votes, the largest row's share, the top 10 rows' share, the top 1% (rows, share), Kish's n_eff: Digital_Music 8,247,
+  24,558, .008, .035, 82 rows .126, 2,128.4; Gift_Cards 3,882, 17,382, .064, .213, 39 rows .367, 115.1; Magazine_Subscriptions 5,778,
+  61,884, .035, .171, 58 rows .380, 198.9; Subscription_Boxes 2,093, 16,066, .040, .135, 21 rows .187, 238.8; 17 year groups, none emptied
+  at any k. Phase 20 part A: 1,934 reviews, 21,942 votes; the largest row .291, the second .159, the top 10 .609, the top 19 (1%) .659;
+  n_eff 8.7; 10 year groups, none emptied at any k. So expectation 1's parts on phase 19's R1 and DecideBench's A1 are known.
+- Literature checked 2026-12-16 (arXiv from 13 December: the cs.DB listings of 14-16 December, stat.ME of 11-16 December, and a search for
+  "prediction-powered inference"): Baumgartner et al., "Estimating counts and their uncertainty with generalized adjusted probabilistic
+  classify and count", arXiv 2612.23455 (14 December): counts and intervals for score-defined subsets from a classifier's binned
+  calibration, near-nominal coverage for moderate-to-large subsets; it chooses no rows to label and weights none. Li, Chen and Wu,
+  "Longitudinal prediction-powered inference", arXiv 2612.15781 (9 December): inverse-probability weights for missing visits, no choice of
+  rows. Neither changes the design of this phase.
+- No part B cell, strict-line reading, Monte Carlo error of part D's numbers, or second reading exists.
+
+DATA (on disk; nothing is downloaded and no model is called)
+- Phase 17: 20,058 arXiv papers, their citations (merged and arXiv-only tables), Jev's and Kev-0.8B's answers; frozen cells
+  out/database/p17/cells.
+- Phase 19: 20,000 Amazon reviews with their votes and both models' answers (data/p19/reviews.jsonl, out/database/p19/answers.*.jsonl);
+  frozen cells out/database/p19/cells.
+- Phase 20: part A's 1,934 voted reviews with five models' answers; the B1 and B2 cells; out/database/p20.
+- Phase 21: its B1, B2 and part A cells with every rule; out/database/p21.
+- Phase 22: the PPS units and results.json (pgdocket's 45 cells); out/database/p22.
+- Phase 23: its key, the owner's readings and the 300 items' texts (phase 16's data, read with p23_sample.frame); out/database/p23.
+Every input is checked against the SHA-256 frozen in its phase's standard (p24_inventory.py) before the freeze, and the frozen cells'
+combined hashes are frozen here.
+
+PART A. THE EFFECTIVE NUMBER OF ROWS (p24_report.py; reads no label)
+Outputs: phase 17's A1 (5 topics, one weight vector: the citations of the cited papers) and A2 (25: citing year x topic), on the merged and
+on the arXiv-only citations; phase 19's R1 (4 categories) and R2 (17 year groups); phase 20 part A's A1 (1) and A2 (10 year groups). For
+output k, with the influence a_ik of its query's matrix A:
+- the rows with a_ik > 0 (n_k) and n_eff,k = (sum a)^2 / sum a^2;
+- the largest row's share, max a / sum a, and the top 1%'s share: the largest max(1, floor(.01 n_k + .5)) values of a over sum a;
+- under QU at the comparison budget B* (phases 17 and 19: 1,000; phase 20 part A: 200), with pi = p17_methods.static_pi(ctx, "QU", B*) (it
+  reads no label): the output's rows with pi = 1 and their share of sum a; and the mean over 2,000 replications of phase 21's Kish number
+  of the labelled sample, p21_methods.kish(ctx, U1 < pi, pi), U1 each phase's own first array of replication r (as its frozen QU cells).
+The same for part B's reduced data at each k.
+
+PART B. LEAVE THE MOST-VOTED REVIEWS OUT (p24_run.py writes the cells; p24_report.py reads them)
+Removal: in each category (phase 19: the four of p19_data.CATEGORIES; phase 20 part A: its one), the k reviews with the most helpful
+votes, ties broken by the phase's row order (p19_data.reviews(); p20_run.population_a()), for k = 1, 10 and the top 1% = floor(.01 n_c +
+.5) of the category's n_c reviews (phase 19: 82, 39, 58, 21; DecideBench: 19); named k1, k10 and k1pct. Removed rows are dropped, not
+labelled.
+Reduced data: every array of the phase's data restricted to the rows left, in the same order (folds and the models' answers stay with their
+rows). The queries are rebuilt with the phase's own functions (p19_data.queries; p20_run.queries_a) on the rows left, each row keeping its
+group code from the full data, so each output keeps its group and name and its weights are renormalised over the group's rows left. h,
+hG and the controls R3 and A3 are built as in the phase.
+Cells: phase 19: parts J (Jev) and S1 (Kev-0.8B) x R1, R2, R3 x designs U, C, G, QU, QC and PPS x budgets 100-16,000 (p19_data.BUDGETS);
+phase 20 part A: the five models of p20_run.CHEAP_A x A1, A2, A3 x the same six designs x budgets 50-1,600 (p20_run.BUDGETS_A); each at
+k1, k10 and k1pct: 864 + 1,620 = 2,484 cells of 2,000 replications. Designs: the frozen ones (p17_methods.static_pi, draw and two_stage_G)
+and phase 22's PPS (p22_methods.pps_pi, pps_draw); estimate, interval and summaries phase 16's (p16_run.Accumulator, the truth from the
+reduced data's human labels). Random numbers: each phase's own streams at the reduced size N' (phase 19 p19_run.uniforms(1, r, N'); phase
+20 part A p20_run.uniforms(1, r, N')): the designs are paired within each k, as in the frozen cells, but not with them.
+Check (a test before the freeze): with k = 0 the same code reproduces the frozen cells of phases 19 and 20 part A and phase 22's PPS units
+(every stored number equal) on the cells the test runs.
+
+PART C. A STRICTER LINE (p24_report.py; frozen cells only, no new draw)
+The strict line: mean coverage over the outputs at least .94 and the 10th percentile over the outputs (numpy.quantile, .10) at least .92;
+for a single output, the mean only. It replaces the paper's line (.93, .90) in every rule that reads it, by setting the line constants of
+p16_report and p21_report in memory; the earlier phases' files and result files are not written. Statements:
+S1  phase 22 A on phase 17 (parts A, S1, S2 x A1, A2): the weight does it; uncertainty adds; the model adds to the estimate.
+S2  phase 22 A on phase 19 (J, S1 x R1, R2) and phase 20 part A (five models x A1, A2): the same three readings.
+S3  phase 20 B1 and B2 at B* (B1: 200 labels per atom, 108 readings; B2: 5% of the tier, 33): the readings meeting the line per design (U,
+    C, G, S, QC) and for MB, and phase 20's readings (pays off, does not pay off, not reliable, gain in validity).
+S4  phase 21 B: every rule's tier readings (valid on rare labels; keeps its width) and verdict, under every design.
+S5  phase 21 A: each rule's "keeps A1" and "repairs A2" per model.
+S6  phase 22 B, pgdocket: per interval (its own, T, E) the cells meeting the line, of 45 and of the 15 under uniform labels.
+S7  part B's readings at each k.
+A statement is "unchanged" if every reading, verdict and count in it is the same at both lines; then every ratio and count of C1-C3 that it
+carries stands. Otherwise it "changes", and the report gives both. The figures and the paper keep the paper's line; the strict line is
+reported beside it. Phase 21's rule selects the outputs for its width ratios by T's coverage against the same mean constant, so at the
+strict line that selection moves too.
+
+PART D. MONTE CARLO ERROR OF THE HEADLINE NUMBERS (p24_report.py; frozen cells only)
+Method: phase 18 part C's (p18_mcerror.loss_draws, coverage_draws, covered_draws, rho_draws, verdicts, interval), at the paper's line, in
+2,000 resamples: each mean loss drawn from a normal with its stored standard error; each output's coverage a binomial over its draws
+(Binomial(reps, c) / reps); multiples, counts and verdicts recomputed with the phase's frozen rules. Phase 21's rows draw each
+mean half-width from a normal with its standard error (sd / sqrt(reps)), as phase 21's monte_carlo. Each row has its own random numbers:
+Generator(PCG64(SeedSequence([20261216, 24, 4, row]))), set as p18_mcerror's generator for that row. Reported per number: the value, its
+Monte Carlo standard error (the standard deviation of the resamples), the 95% range (2.5th and 97.5th percentiles); for a range of
+numbers, the resampled minimum and maximum with their 95% ranges; per row, the share of resamples in which its verdict holds.
+D1  C1, citations: U, C and G against QU's loss at 1,000 labels on phase 17's six pairs (18 multiples; 8.5-12.1x). Verdict: the weight
+    does it (pays off, or gains in validity) on all six; the exact reported verdict per pair beside it.
+D2  C1, DecideBench A1: the coverage of U, C and G at 200 labels with the five models (15; .10-.25). Verdict: all 15 below .93.
+D3  C2, PPS against QU's loss at B*: phase 17's six pairs (1.74-1.83x with Jev, 1.40-1.41x with Kev-0.8B), phase 19's four (4.6-5.1x),
+    DecideBench's A1 with five models (3.05-3.56x). Verdict: phase 22's classification (adds, a little, nothing) of each member recurs.
+D4  C2, QU against QC's loss at B*: phase 19's four pairs (1.18-1.37x), DecideBench's A1 with five models (1.30-1.80x with pplx, flash and
+    Kev-0.8B; 0.95x elephant, 1.05x Jev), phase 17's six pairs (0.99-1.06x). Verdict: phase 22's classification (adds, no gain, costs) of
+    each member recurs.
+D5  C2, break-even: the labels each of QU, QC, U, C and G needs to reach the loss of the yes answers counted without labels (a fixed
+    target: it has no Monte Carlo error): phase 17's parts A and S2 (Jev) x A1, A2; phase 19's four pairs; DecideBench's A1 with five
+    models. Kev-0.8B on citations is left out, as phase 22 reported it apart (one label or none breaks even). PPS reported beside.
+    Verdict: on every pair, QU and QC break even with fewer labels than each of U, C and G.
+D6  C3, phase 20 B1 at 200 labels per atom: the readings, of 108, on which each of U, C, G, S, QC and MB meets the line (82, 88, 74, 85,
+    68, 10). Verdict: MB on fewer than each design-based design, and QC on fewer than each of U, C, G and S.
+D7  C3, MB's coverage at 200 labels by the group's true number of positives, pooled over the 108 readings' groups (as phase 20): no
+    positive (.98) and more than ten (.67). Verdict: at least .93 with no positive and below .93 with more than ten.
+D8  C3, phase 21 under U on rare-label outputs: E's smallest mean and smallest 10th percentile over tiers and budgets (.989, .975); T's
+    10th percentile at the largest budget (20%) of Vehicles S and Vehicles M (.482, .458). Verdict: E valid on rare labels on every tier
+    (phase 21's tier reading) and T's 10th percentile below .90 on both vehicle tiers at 20%.
+D9  C3, widths (phase 21's median ratios to T): E under U, the largest ratio over tiers and budgets (1.102) and the largest of the rest
+    (at most 1.06); E under QC, the largest (1.44); F against T where it repairs A2 (part A, QC, 200 labels; flash, elephant, Jev,
+    Kev-0.8B: 1.33-1.80). Verdict: phase 21's primary verdicts recur, from its own monte_carlo run with 2,000 draws and
+    SeedSequence([20261216, 24, 4, 9, 1]) (E under U "valid, wider": phase 21 reported 55.0% of 1,000 resamples), and F repairs A2 with
+    those four models. Beside it, phase 21's monte_carlo with its own seed and 1,000 draws must give its reported shares (a check).
+D10 C3, pgdocket under uniform labels: the mean coverage over its 15 cells of its own interval, T and E (.826, .892, .931). Verdict: its
+    own interval below T below E; E's mean at least .93 reported beside.
+
+PART E. A SECOND READER FOR PHASE 23 (p24_sample.py before the freeze; p24_reader.py once on the returned file)
+Draw: 100 of phase 23's 300 items in proportion to its strata: 40 of the 119 C (confident disagreements), 44 of the 131 U (other
+disagreements), 16 of the 50 A (agreements), from phase 23's key (out/database/p23/key/key.csv) sorted by item number. Random numbers:
+Generator(PCG64(SeedSequence([20261216, 24]))): rng.choice without replacement in C, then U, then A; then a permutation of the 100, which
+numbers them 1-100.
+Page: phase 23's page (p23_sample.PAGE, its question and three answers: positive, negative, can't tell from the text), the item number and
+the text only, with two changes: the file is saved as out/database/p24/reader2/labels.csv, and answers are kept under the browser key
+p24-reader2-v1. Written to out/database/p24/reader2 (reader2.html, reader2_sheet.csv, key/key.csv with item, phase 23's item, row, key,
+stratum, label, p, answer; manifest.json). The texts state no license: the folder stays local and the page is read on the owner's machine.
+Reader: someone independent of the project whom the owner chooses; not told the project's results; told only the question; does not look
+reviews up; the owner does not discuss items with them.
+Analysis (p24_reader.py, frozen with this standard; it runs once on the returned file): reader 1 is the owner's phase 23 reading
+(out/database/p23/labels.csv), reader 2 the returned file. Every item must carry one of positive, negative, can't tell; otherwise the
+analysis stops and lists the items.
+- kappa: Cohen's kappa between the two readers over the 100 items and over the 84 disagreements (C and U), on the three answers; the 3 x 3
+  table; the raw agreement; the agreement on the items where both give positive or negative.
+- Shares on the disagreements per reader, as phase 23 reads them (with the label, with Jev, can't tell): s = (119 s_C + 1,243 s_U) / 1,362,
+  s_C over the 40 C items, s_U over the 44 U items.
+- Intervals: 2,000 bootstrap resamples of items with replacement within strata (C 40, U 44, A 16), Generator(PCG64(SeedSequence([20261216,
+  24, 5]))); percentile 95% intervals for kappa, the shares and their differences between readers.
+Readings:
+- reliability: Landis and Koch's bands for kappa over the 100 items, descriptive: at most .40 fair or worse; .41-.60 moderate; .61-.80
+  substantial; above .80 almost perfect.
+- phase 23 holds with a second reader: the lower end of reader 2's share siding with Jev on the disagreements is at least .10.
+- the readers differ on what the text settles: their can't-tell shares on the disagreements differ by more than .10.
+
+READINGS: as defined in parts A-E. Part A and D are descriptive beside their verdicts; part B's readings are phase 22's.
+
+EXPECTATIONS (p24_plan.md section 5, written there and here before any phase 24 reading, so that they can be wrong)
+1. A. DecideBench's A1 has n_eff below 10 (known: its two largest shares, 29% and 16%, bound it at 9.1). Every output of phase 17 and phase
+   19's R1 has n_eff of at least 30. Under QU at B*, the rows labelled for certain carry at least half of A1's votes on DecideBench, and
+   under a quarter in every phase 19 category.
+2. B. On phase 19 the weight does it at every k (its top 1% carry 34% of the votes). On DecideBench's A1 it does at k = 1 and 10. With the
+   top 1% removed (19 reviews), U, C and G meet the line on A1 with at least three of the five models and need under 1.5x QU's labels, so
+   C1 rests on the top 1% there.
+3. C. On citations and phase 19 every reading of C1 and C2 is unchanged. On DecideBench's A1, QU or QC misses the strict line with at least
+   one model (QC covered .936-.955), so some readings change. MB and the design-based designs are valid on fewer of phase 20's 108 queries,
+   and U, C, G and the study's sample each on more than MB. E meets the strict line on every tier, budget and design under uniform
+   sampling. On pgdocket no interval meets it (E's .931 is below .94; known).
+4. D. Each C1-C2 multiple at its comparison budget (D1, D3, D4) has a Monte Carlo standard error below 10% of its value. Phase 21's width
+   verdict (E under U, "valid, wider") holds in about half the resamples (phase 21 reported 55.0%).
+5. E. kappa is between .30 and .60 over the 100 items. Phase 23 holds with the second reader. The readers differ on what the text settles.
+   Where both give a verdict, they agree on at least 80% of the items.
+
+DEVIATIONS FROM THE PLAN (p24_plan.md, 2026-12-15), decided before any phase 24 computation on real labels
+1. Expectation 4: the plan's "(phase 21 reported 45%)" named the share of resamples that gave "repairs"; the verdict itself ("valid,
+   wider") held in 55.0%. Corrected above; the expectation is otherwise unchanged.
+2. The plan's test "the resampling reproduces phase 20's reported shares of resamples with its seed" is run as: in a fresh process, with
+   phase 18's seed and phase 20 part A's order of draws, p24's resampling gives phase 20's 15 shares (results.json A/<model>/<query>/
+   same_verdict) exactly. Beside it, phase 21's monte_carlo with its own seed and 1,000 draws gives its reported shares.
+3. Part B's random numbers are each phase's streams at the reduced size: once rows are removed the draws cannot be paired with the frozen
+   cells'. The plan said "the phase's own random-number streams".
+4. Part B keeps each row's group code from the full data, so each output keeps its group; the plan's "every output is defined again on the
+   rows that remain" holds within the group (no group empties at any k).
+5. Part D's members and verdicts of the rows the plan left without them are set here: D2 and D5-D10; D5 compares QU and QC with U, C and G
+   (PPS beside) and leaves Kev-0.8B on citations out; D9 uses phase 21's own monte_carlo for its verdicts.
+6. Part E's page is phase 23's with two changes (the file path, and a new browser key so that no answer phase 23 stored on the owner's
+   machine appears on it); the plan said "unchanged".
+7. Part E's random numbers: the freeze date is 2026-12-16; the order of the draws (C, U, A, then the permutation) and the bootstrap's
+   seed are set here.
+8. p24_inventory.py checks the earlier phases' checksums before the freeze, as p22_inventory.py did.
+
+RULES
+The answers people entered are the truth; the second reader's answers are recorded as given. The earlier phases' designs, estimates, draws,
+seeds and files do not change; their report functions are called in memory and their result files are not written. No new reading runs on
+real labels before the freeze; the rehearsal (P24_REHEARSAL=1) runs on the earlier phases' simulated labels (P16_REHEARSAL, P17_REHEARSAL,
+P19_REHEARSAL, P20_REHEARSAL, P22_REHEARSAL = 1; out/database/p16_rehearsal ... p22_rehearsal), with part B's cells at 200 replications
+and simulated readings for both readers in part E, into out/database/p24_rehearsal. The tests read real data only to reproduce frozen
+results at the paper's line (part B with k = 0, the frozen readings and shares). Scripts: experiments/database/p24_inventory.py,
+p24_methods.py, p24_run.py, p24_run.sh, p24_report.py, p24_sample.py, p24_reader.py, tests/test_p24.py; phases 16-23's scripts imported
+unchanged; pgdocket's files are not read (phase 22's results are). Outputs in out/database/p24 (the second reader's folder
+out/database/p24/reader2 stays local). Bugs found after the freeze are fixed, recorded below as deviations, and every affected cell or
+reading is run again; analyses added after seeing results are labelled post hoc. Timestamps come from date. The run is detached from the
+session; no script is edited while it runs.
+
+2026-12-17T03:54:35Z  Before the run: the inventory, the rehearsal with a failure drill, part E's sample, and the checksums of every script and input. Written before any phase 24 reading was run on real labels. With this block the standard is frozen: nothing above it changes.
+
+Inventory (p24_inventory.py, run on 2026-12-16 and again on 2026-12-17 before this block; no result on real labels read): the 168
+checksums frozen in p16.txt-p23.txt and the 9 result files frozen in the records of phases 20-23 match their SHA-256; the combined hashes
+of the p17, p19, p20 and p21 cells are the ones p22.txt froze; phase 22's units are frozen below. The 26 scripts of phases 16-23 that
+phase 24 imports match the SHA-256 frozen in their standards, and phase 23's readings (out/database/p23/labels.csv) match the SHA-256 of
+its execution record.
+Literature (2026-12-16): see SEEN BEFORE; nothing changed the design.
+Part E's sample (2026-12-16 at 12:09Z, p24_sample.py): 40 of the 119 C, 44 of the 131 U and 16 of the 50 A items, numbered 1-100. The
+page's 100 texts are phase 23's for the same items; the page holds no row key, label or answer; it saves to
+out/database/p24/reader2/labels.csv and keeps answers under p24-reader2-v1 (phase 23's browser key does not appear). Files below; not yet
+given to the reader.
+Rehearsal (P24_REHEARSAL=1: the earlier phases' simulated labels and rehearsal cells; 200 replications per cell; 14 processes outside the
+command sandbox, which refuses a process pool): part B from 2026-12-16 12:10:20Z. Failure drill: the process group was stopped at
+12:10:47Z after 2,288 of 2,484 cells; no partial file was left and all 2,288 were readable; the restart at 12:11:00Z skipped them, and
+all 2,484 finished at 12:11:03Z. The analysis stopped in D9 on a missing import (p21_run, for phase 21's results file); fixed in
+p24_report.py. A first rerun (12:24Z) was cut off when the session ended; the rerun of 2026-12-17 ran from 03:43:34Z to 03:52:45Z (A 10
+s, B 1 s, C 16 s, D 522 s). Every part computed: the 2,484 cells, part B's readings at every k, S1-S7 at both lines and rows D1-D10; with
+its own seed and 1,000 draws, phase 21's monte_carlo gave its rehearsal's reported shares. No rule of this standard was changed by the
+rehearsal. Its numbers come from simulated labels and say nothing about the real results, except part A's: part A reads no label, so the
+rehearsal computed its real values (weights and inclusion probabilities), and they were seen before this block. Expectation 1 is judged
+on them in the execution record.
+Timing: 279 cell-seconds for part B at 200 replications: about 2,800 at 2,000, a few minutes with 14 processes; then about 10 minutes of
+analysis.
+Tests (2026-12-17, after the fix): tests/test_p24.py 10 passed (with k = 0 the code reproduces 7 frozen cells of phases 19, 20 part A
+and 22; at the paper's line the re-reading gives the frozen readings of phases 20-22; in a fresh process the resampling gives phase
+20's 15 shares); the tests of phases 16-23 and of kevdb.allocation, 142 passed.
+
+Formal run: ./experiments/database/p24_run.sh, detached from the session (14 processes, outside the command sandbox), outputs in
+out/database/p24. Part E's analysis (p24_reader.py) runs once on the returned file.
+
+Scripts and inputs (sha256), frozen with this block
+55d844083a745fddb98d563d172844ea2964939068fc415f58526b83953cc428  experiments/database/p24_inventory.py
+84b7187666b53fed9f0a63fbbbca36a2e2a974ed450dd8bac9d654dada880bab  experiments/database/p24_methods.py
+6c2e2d4641ea48ca791807afbf25c5c7c91fd584cc0eb6367530e14f8869183f  experiments/database/p24_run.py
+d16913999fb8be392db3829cc5494b371d6a533683ce6f2f835126b334b73988  experiments/database/p24_run.sh
+8973209d862786570c9a932915cbf737514f6286842e02f03486600c68a76b8b  experiments/database/p24_report.py
+c42c3b8c384113b02950130bad803959cf272c1d0717b20babfdaab1a38753a2  experiments/database/p24_sample.py
+f9b0da48178f6f0b013e55faf0573360eac93309e399805ff1cc46e66e1f4f7c  experiments/database/p24_reader.py
+9a52ce400c3563d0d2b708d4f327915355553e85302ca2e74ccf49dab06a8ddd  tests/test_p24.py
+bc9da3d213de527f576f1695ffd8bc85cd237cb28d4b0175e84381361295a523  experiments/database/p16_data.py
+6bee00d303e0676e60d16d1d20bf61fc2cc47328c4319d5cf2ab43cb692adbfe  experiments/database/p16_methods.py
+c6770e2d02c62ce9fb9ba9047905536f6c758b247fe9fcfbf30827a8a0dec899  experiments/database/p16_report.py
+2f5abc12a74e1ee59be43fd1cf07902700536871777a4ccb7e398330243cd4bb  experiments/database/p16_run.py
+762c36bce5b9e535225de245cc324102be7e8b705a6ad3d9196d94f62d76ef98  experiments/database/p17_collect.py
+7adc1485169fff7e79203f399a32e335c1c537ed08222a005815be710099bf4b  experiments/database/p17_data.py
+88e419791c1d7d42de13390231756eef2247c83aab918d1015844291443793d1  experiments/database/p17_methods.py
+5cfae2ba6e711cf6f3cb23f89ddf69567278b355d64f5a6b9fca5ed335513c0b  experiments/database/p17_report.py
+97d2b4f0af2eece0cc2131bb986e883c3110eed6cbfc97d9461ce7ce7d1db390  experiments/database/p17_run.py
+10ce67dae97aa9b76c9607c6be94a65f7cd7a7ba0c18086b7bcffd5d49d39166  experiments/database/p18_mcerror.py
+d31416d3bd5576baae4f5a456ed044bc1698c27844b4223940309f0f3c8991d5  experiments/database/p18_methods.py
+a79f135a49d8d44b763980c13da5b939f28e96328c22fcd68689604261792c2d  experiments/database/p19_data.py
+23446feeba60580c341ed8e64b382924c95441f10c212c4eb8dfe06a2ad9a362  experiments/database/p19_run.py
+27fb93eef7c14d808eceb644d5618451f606f42c42bffb1fd7c666f43be930e8  experiments/database/p20_data.py
+82aeed74995fc40657d250a80b0205c1f085d066d49ac4e145f03cd66d853962  experiments/database/p20_methods.py
+b720a663bdce8c13e3bf22abe4d52723605bf6e090f5ec19db3c205f59926bad  experiments/database/p20_report.py
+32d3f98864141d998261c7a19b6f3f49c967b8d14dda6ef3bb123ffd68b088e5  experiments/database/p20_run.py
+1830c5f38cb8c624ea2b1e9dd224ff1a19b8680f78c7ae662a2d07b421f5456e  experiments/database/p21_methods.py
+6ecda8562cdb6dcf111d0af8f6e00fa39d8fd90d5107d959520cf4cf1548990c  experiments/database/p21_report.py
+759fcb7e01a323bfa7b8c7232428297b8eb8afff2eb3a5eabc616387a25d43d9  experiments/database/p21_run.py
+91b2f6daf7e8603d2d219e9ccb08f3c1bcbe35244d0eed0e152b2d38ade59299  experiments/database/p22_methods.py
+3121a73eded79f1ef40f873cfe5b84c10a97f872ccaeead12847617230d0e283  experiments/database/p22_report.py
+1f7fd4f3a63248a7c63bbc10f21958cb9eb5217e2e2e269f1079474093a47ade  experiments/database/p22_run.py
+fd953fb8fb922dac793e2c0eaa85f6aaea3f1abfb00f5f7324b7c6db4a3cc76e  experiments/database/p23_report.py
+d7d4e9e2fe251dc23d0f008379a4b050b7c4959e7f3297441efdfcfbfbb986b7  experiments/database/p23_sample.py
+b026b37f1eff9c5ed42457c7d332a468969cb8c05d762628ae838f1874ee59b9  experiments/database/paths.py
+142891ad7a8f2c754fdcca8209bf14968ade989c0859770834c45b615cc22136  out/database/p24/reader2/reader2.html
+a6ef7ba2bb996b539ffe554fb3da71ce730167b151d6ce38ac9fcfbb0ac47184  out/database/p24/reader2/reader2_sheet.csv
+328efe881396027dbbdd941b4aafcf0236deed56481678afcfd1a44c87522849  out/database/p24/reader2/key/key.csv
+a97dc50dc07830286d018e6362123bbae0415924ee028c827f39c65305663ddb  out/database/p24/reader2/manifest.json
+07d2739c720fa7e04b2654c74c48259cf92de5e3b5f646a72a62f30967b0c2c0  out/database/p23/labels.csv
+23daa42af8b5487ffe07f5e79322845f1f60bf908c86d9f354124de9155784c7  out/database/p23/key/key.csv
+5ec5ad8c0184a9cecf55fe172777827b4bfcf5008afa5bfcb3b9e58fbe953a23  out/database/p17/cells: 372 cells, sha256 of the sorted lines '<path under cells/> <sha256>\n'
+804e6bc20c13e4b35c5fdfe7440b5bc94b31565797096ade23ea3c455556af64  out/database/p19/cells: 240 cells, the same recipe
+8c9c0eef40d6bd9d49d41bbf55fde90b998104c74e7efc7bd13d04a79014248b  out/database/p20/cells: 7,451 cells, the same recipe
+435a0733b16a4b08e838204735064ff4304a809cbfc40b5c471ff3e2f523ff70  out/database/p21/cells: 5,625 cells, the same recipe
+472db75d53a3dbb01fe892032b2eb30ece7670d8f240c525103c3a0292d0ea9c  out/database/p22/units: 455 units, the same recipe
+(the data of phases 17, 19 and 20 part A, and the results files of phases 20-22, as frozen in p17.txt, p19.txt, p20.txt and the records
+of phases 20-22; checked by the inventory)
+
+2026-12-17T04:13:08Z  Execution record.
+Formal run: 2026-12-17 03:54:46-04:09:04Z, ./experiments/database/p24_run.sh detached (14 processes, outside the command sandbox): part B's
+2,484 of 2,484 cells at 2,000 replications in 239 s (03:54:47-03:58:46Z), 0 errors; the analysis of parts A-D from 03:58:46Z (A 10 s, B
+1 s, C 16 s, D 588 s); results in out/database/p24 (report.txt, results.json, cells/). After the run the 40 files frozen above matched
+their SHA-256. No model was called and nothing was downloaded: $0. Part E waits for the second reader.
+Readings, as the standard defines them:
+A (no label read). Kish's n_eff: phase 17, 310-1,406 per output (A1: 597 on the merged citations, 527 on the arXiv-only ones); phase
+19's R1, 115 (Gift_Cards) to 2,128 (Digital_Music), R2 28-435; DecideBench's A1 8.7, A2 1.7-25.8. Under QU at B*, the rows labelled for
+certain carry 21% and 23% of A1's citations on phase 17; on phase 19, 2% (Digital_Music), 21% (Subscription_Boxes), 34%
+(Magazine_Subscriptions) and 36% (Gift_Cards); on DecideBench's A1, 43 reviews carry 72%, and the labelled sample's mean Kish number is
+8.7. DecideBench's A1 has n_eff 16.6 without its top review, 256 without the top 10 and 364 without the top 1%; phase 19's R1, 782-3,814
+without the top 1%.
+B. C1 rests on the top k: nowhere. The weight does it at every k with every model on phase 19's R1 and R2 and DecideBench's A1
+(DecideBench's A2 stays not reliable: QU misses the line at every k, as in phase 20). Its size falls with k. On DecideBench's A1, U, C
+and G miss the line and need 7.2-9.7x QU's labels with every review (6.1-9.7x without the top one); without the top 10 they meet it
+except with elephant and need 1.8-5.0x; without the top 1%, 1.8-4.6x (U and G miss with elephant, C with flash). On phase 19's R1 they
+miss the line with every review and without the top one (5.2-9.4x), meet it without the top 10 (4.3-6.6x; U misses with Kev-0.8B) and
+without the top 1% (2.2-3.9x); on R2 they miss it at every k (2.9-9.9x). On the weighted queries where QU meets the line, QU against QC
+is 0.94-1.87x and PPS against QU 3.0-5.3x at every k; the uncertainty and model readings at k >= 1 are those at k = 0, except elephant's
+uncertainty on A1 without the top 10 (not reliable: QC misses the line), and on A2.
+C. At the strict line every statement changes in part:
+- S1 (citations): the weight does it on all six pairs; with Jev on A1 (both tables) it moves from pays off to in validity (U and C, and
+  on the arXiv-only table G, miss the strict line). The uncertainty (no gain) and model (adds; a little with Kev-0.8B) readings do not
+  change.
+- S2 (votes): phase 19 is unchanged except Jev on R2, where QC misses the strict line (uncertainty: adds -> not reliable). DecideBench's
+  A1: QU covers .935-.938 with four models and misses the strict line, so the weight's and the model's readings become not reliable with
+  pplx, flash, elephant and Kev-0.8B (with Jev, .940: the weight does it in validity); QC misses with elephant and Jev; on A2 pplx's
+  uncertainty reading becomes not reliable.
+- S3 (phase 20 B1, of 108): U 82 -> 74, C 88 -> 84, G 74 -> 69, S 85 -> 75, QC 68 -> 64, MB 10 -> 8; verdicts pays off 41 -> 37, not
+  reliable 40 -> 44, does not pay off 27. B2 (of 33): U 31 -> 29, C 33, G 33 -> 32, QC 33, S 31 -> 29, MB 18 -> 16.
+- S4 (phase 21 B): E is valid on rare labels on every tier under every design at both lines. Verdicts: E under U "valid, wider" ->
+  "repairs" (its width on Movies S, read on the outputs the line selects, now keeps); F under U and S "valid, wider" -> "partial" (not
+  valid on Vehicles S); D under U and S, T under QC, W under G, and W4 under G, S and U "partial" -> "does not repair". In all, 17 tier
+  readings lose validity, 21 width readings become not assessable and 2 change.
+- S5 (phase 21 A): "keeps A1" is unchanged; with pplx, T now misses A2, where F and FW repair it and T, D, W and W4 do not.
+- S6 (pgdocket, of 45 cells): own 12 -> 11, T 12 -> 9, E 26 -> 21; under uniform labels (of 15) own 3, T 5 -> 4, E 10 -> 9; the pooled
+  uniform means (.826, .892, .931) are all below .94; E repairs pgdocket: no at both lines.
+- S7 (part B): on phase 19 the weight does it at every k at both lines; the uncertainty reading becomes not reliable with Jev on R2 at k
+  = 0 and 1 and with Kev-0.8B on R2 without the top 1%. On DecideBench's A1 the weight's reading is not reliable with 4 of 5 models at k
+  = 0, 2 at k = 1, none at k = 10 and 1 (Jev) without the top 1%.
+D (2,000 resamples; value, Monte Carlo standard error, 95% range; the share of resamples in which the verdict holds):
+- D1 U, C and G against QU on citations: 8.54-12.14x (resampled minimum [8.49, 8.56], maximum [11.97, 12.33]); largest relative
+  standard error 0.9%. The weight does it on all six pairs in 100%; the exact reading (pays off or in validity) recurs on five pairs in
+  97-100% and on Kev-0.8B's A1 in 43%.
+- D2 coverage of U, C and G on DecideBench's A1: .098-.249 (standard errors .007-.010); all below .93 in 100%.
+- D3 PPS against QU: 1.40-5.05x, largest relative standard error 1.8%; every member's class recurs together in 58% (each member alone
+  82-100%; DecideBench's members 82-97%).
+- D4 QU against QC: 0.95-1.80x, largest relative standard error 2.7%; every member's class recurs together in 72% (each alone 86-100%).
+- D5 break-even labels: QU and QC 5.0-6.7 on citations, 165-619 on phase 19 and 0.2-1.6 on DecideBench; U, C and G 145-205 (resampled
+  minimum [94, 150]), 1,446-7,353 and 681-1,238; PPS 12.9-16.3, 1,527-3,267 and 3.7-4.9. QU and QC below U, C and G on every pair in
+  100%.
+- D6 B1 at 200 labels per atom, readings meeting the line: U 82 [81, 84], C 88 [86, 90], G 74 [74, 76], S 85 [83, 86], QC 68 [66, 69],
+  MB 10 [10, 11]; the verdict holds in 100%.
+- D7 MB's coverage: no positive .979 (9,180 groups), more than ten .672 (2,475 groups); holds in 100%.
+- D8 E's smallest rare-label mean .989 and 10th percentile .975 [.971, .977]; T's 10th percentile at 20% of the tier .482 (Vehicles S)
+  and .458 (Vehicles M); holds in 100%.
+- D9 E/T under U: largest 1.102 [1.085, 1.115] (Movies S, 200 labels), largest of the rest 1.059; under QC 1.444 [1.421, 1.485]; F/T
+  where F repairs A2, 1.33-1.80; F repairs A2 with the four models in 99.5%. Phase 21's monte_carlo with its own seed and 1,000 draws
+  reproduced its reported shares; at 2,000 draws E under U is "valid, wider" in 54.6%, F under U in 92.2%, every other primary verdict
+  in 100%.
+- D10 pgdocket under uniform labels: own .826, T .892, E .931 (standard errors .001-.002); own < T < E in 100%; E's mean at least .93
+  in 73%.
+Expectations:
+1. Held: DecideBench's A1 has n_eff 8.7; every output of phase 17 (310 and more) and of phase 19's R1 (115 and more) has at least 30;
+   the rows labelled for certain carry 72% of A1's votes. Wrong: in two phase 19 categories they carry 34% and 36%, not under a
+   quarter. (Part A's values were seen in the rehearsal, before the freeze.)
+2. Held: the weight does it at every k on phase 19, and on DecideBench's A1 at k = 1 and 10. Wrong: without the top 1%, U, C and G meet
+   the line on A1 with three models (pplx, Jev, Kev-0.8B) but need 1.8-4.6x QU's labels, not under 1.5x; C1 does not rest on the top
+   1%.
+3. Wrong in part: on citations and phase 19 the weight still does it at the strict line, but 2 of the 6 citation pairs move from pays
+   off to in validity and Jev's uncertainty reading on R2 becomes not reliable. Held: on DecideBench's A1, QU or QC misses the strict
+   line (QU with four models); MB and the design-based designs are valid on fewer of the 108 queries, each design-based design on more
+   than MB; E meets the strict line on every tier and design; pgdocket's pooled means are below .94 (known).
+4. Held: the largest relative Monte Carlo standard error of a C1-C2 multiple is 2.7% (D4; D1 0.9%, D3 1.8%); E under U is "valid,
+   wider" in 54.6% of the resamples.
+5. Not yet tested: part E waits for the second reader.
+Result files (sha256): out/database/p24/report.txt 6c2cdc162414903e1529020eae10a5c3c728b6ebda1807bcddd252560b0349db, results.json
+fd57005a5923fc06b834829db181526fa18e61c636a5591e5176523efe4d092e; out/database/p24/cells: 2,484 cells,
+45add18ee8ff20b696e1ed6268a14db8d82bbaec7562178591595d8dc3c39ac6 (the recipe above).

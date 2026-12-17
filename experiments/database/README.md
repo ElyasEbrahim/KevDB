@@ -1,4 +1,4 @@
-# Decision models inside DuckDB (phases 0–23)
+# Decision models inside DuckDB (phases 0–24)
 
 This folder holds the experiments behind `kevdb`'s SQL functions (`src/kevdb/`): decision models executed as DuckDB
 functions for semantic predicates, and their probabilities used as "semantic statistics" by the database.
@@ -8,16 +8,16 @@ questions with probabilities) and generative LLMs. From phase 6 on the subject i
 run on a laptop. Phases 0–5 ran on 2026-10-07, phase 6 on 2026-10-11, phase 7 on 2026-10-12/13, phases 8 and 9 on
 2026-10-13, phase 10 from 2026-10-16 to 2026-10-20, phases 11–14 from 2026-10-20 to 2026-10-23, phase 16 on 2026-10-31,
 phase 17 on 2026-11-01, phases 18 and 19 on 2026-11-13, phase 20 on 2026-12-11, phase 21 on 2026-12-12, phase 22 on
-2026-12-14 and phase 23 on 2026-12-14 and 15 (phase 15 is a plan on hold, not in this repository). Phase 16 asks
+2026-12-14, phase 23 on 2026-12-14 and 15 and phase 24 on 2026-12-16 and 17 (phase 15 is a plan on hold, not in this
+repository). Phase 16 asks
 which rows of a query deserve the expensive answer and replays the answers collected in phases 2–6; phase 17 asks the same on a
 real join, arXiv papers and their citations; phase 18 tries another kind of confidence sequence for labelling until a requirement
 is met and measures the Monte Carlo error of phases 16–17; phase 19 repeats phase 17 on a second join, product reviews and
 their helpful votes; phase 20 tests these results on IBM's DecideBench, against the engine built for it; phase 21
 repairs the per-group intervals that phase 20 found too narrow for rare labels; phase 22 re-reads phases 16–21 against
 the weighted draw and asks where per-group intervals break; phase 23 audits, blind, whether phase 16's disagreements are
-the model's errors or the label's. Phase 24, planned and not yet run ([protocol/p24_plan.md](protocol/p24_plan.md)),
-checks how much the paper's numbers rest on a few reviews, a lenient coverage line and simulation noise, and adds a
-second reader to phase 23.
+the model's errors or the label's; phase 24 checks how much the numbers of phases 17–22 rest on a few reviews, a
+lenient coverage line and simulation noise, and draws the sample for a second reader of phase 23.
 Other experiments (entity matching, classification, query plans) are listed in [experiments/README.md](../README.md).
 
 Every phase wrote its question, metrics, thresholds and stopping rules into [protocol/](protocol/) before any data
@@ -25,7 +25,7 @@ was collected. Results added after seeing the data are marked as post hoc.
 
 ## Summary
 
-**Spending labels by the query (phases 16–23)**
+**Spending labels by the query (phases 16–24)**
 
 - **Row accuracy says little about the final answer.** With 91% of the movie reviews right, Jev's share of positive
   reviews is 5.9 points low, a quarter of the movies are off by more than 10 points, and the bias differs by movie,
@@ -72,7 +72,13 @@ was collected. Results added after seeing the data are marked as post hoc.
 - **By one reader's reading, many of the model's "errors" are the label's.** Read blind, the review text sides with
   Jev's answer on 35% [28–42%] of its 1,362 disagreements with the critics' scores and with the score on 22% [16–29%],
   and does not say on the rest; where Jev was confident, it sides with Jev on 76% (phase 23). A second, independent
-  reader is to check 100 of the reviews (planned in phase 24).
+  reader is to check 100 of the reviews (phase 24; the reading is pending).
+- **The gain of drawing by weight does not rest on a few reviews, but its size does.** With the 1, 10 or 1% most-voted
+  reviews of each category left out, the designs that ignore the votes still need more labels on both helpful-vote
+  joins, with every model: 1.8–5.6× without the top 1%, against 5.2–9.9× with every review. At a stricter coverage
+  line (mean 94%, 10th percentile 92%) the readings on citations and Amazon votes stand; on DecideBench's
+  vote-weighted share the weighted draw itself misses it with four of five models. The Monte Carlo standard error of
+  every headline multiple is under 3% of its value (phase 24).
 - **A second helpful-vote join, five models, the same answer for the vote-weighted share.** On 1,934 product reviews
   weighted by their helpful votes, only the query-aware design covers the vote-weighted share of 4–5 star reviews, with
   each of three IBM decision models, Jev and Kev-0.8B; the others cover 10–25%. Per review year it holds with one model
@@ -1801,6 +1807,90 @@ label, defined as the truth, not misreadings by the model.
 
 Cost: none; no model was called and nothing was downloaded. The owner's reading took under 50 minutes.
 
+### Phase 24: do the numbers rest on a few reviews, a lenient coverage line or simulation noise?
+
+The readings of phases 17–22 come from joins where a few records carry much of the weight (one review holds 29% of
+DecideBench's votes), from a coverage line of mean 93% and 10th percentile 90%, and from simulations with Monte Carlo
+error. This phase measures each, and draws the sample for a second reader of phase 23. Criteria:
+[protocol/p24.txt](protocol/p24.txt), frozen before any reading was run on real labels; the plan:
+[protocol/p24_plan.md](protocol/p24_plan.md).
+
+**Data and procedure.** No new data and no model. Kish's effective number of rows behind each weighted output, from the
+weights alone. The two helpful-vote joins (phase 19's 20,000 Amazon reviews, DecideBench's 1,934) run again without the
+1, 10 and top 1% most-voted reviews of each category: 2,484 new cells of 2,000 draws, read with phase 22's rules. Every
+reading of phases 20–22 repeated at a strict line, mean at least 94% and 10th percentile at least 92%. Each headline
+number resampled 2,000 times within its Monte Carlo error, as in phase 18. For phase 23, 100 of its 300 reviews drawn
+for a second reader; that reading is pending.
+
+**Result: the gain of drawing by weight does not rest on a few reviews, but its size does. Without the most-voted 1% of
+reviews the designs that ignore the votes need 1.8–5.6× the weighted draw's labels, instead of 5.2–9.9×. At the strict
+line the readings on citations and Amazon votes stand; on DecideBench's vote-weighted share the weighted draw itself
+misses it with four of five models. The Monte Carlo standard error of every headline multiple is under 3% of its value.**
+
+![Labels the designs that ignore the votes need as the most-voted reviews are left out](report/figures/p24_robustness.en.png)
+
+*Labels each design that ignores the votes needs for the weighted draw's error at the primary budget (Amazon 1,000
+labels, DecideBench 200), relative to the weighted draw, with the most-voted reviews of each category left out. One mark
+per model (Amazon: Jev and Kev-0.8B; DecideBench: five), lines through the medians. Hollow: the design's intervals miss
+the coverage line. On DecideBench 9.7× is every review.*
+
+- **A few reviews carry DecideBench's share.** Its 1,934 reviews count as 8.7 effective ones; at 200 labels the weighted
+  draw labels for certain the 43 that carry 72% of the votes. Without the top review they count as 17, without the top
+  10 as 256. Amazon's categories count as 115–2,128 effective reviews, the citation outputs as 310–1,406 papers.
+- **Without the top reviews the weighted draw still needs the fewest labels.** On DecideBench the designs that ignore the
+  votes miss the coverage line with every review and without the top one; without the top 10 or 1% they meet it with
+  most models and need 1.8–5.0×. On Amazon per category they meet it without the top 10 (but U with Kev-0.8B) and need
+  2.2–3.9× without the top 1%; per review year they miss it at every k (2.9–9.9×). What the model adds keeps its
+  reading at every k: in the estimate (3.0–5.3×), and in the design but for elephant on DecideBench without the top 10.
+- **At the strict line the conclusions hold except on DecideBench's weighted share**, where the weighted draw covers
+  93.5–93.8% with four models and 94.0% with Jev:
+
+  | Reading | Paper's line (93% / 90%) | Strict line (94% / 92%) |
+  | --- | --- | --- |
+  | The weight does it: citations, Amazon votes | 6 of 6 and 4 of 4 pairs | the same (on citations, in validity on all 6) |
+  | The weight does it: DecideBench's weighted share | 5 of 5 models | 1 of 5: the weighted draw misses with four |
+  | The model's uncertainty adds: Amazon votes | 4 of 4 pairs | 3 of 4 |
+  | Phase 20: count queries meeting the line, of 108 | design-based 68–88, DecideSQL 10 | 64–84, 8 |
+  | Phase 21: the exact count valid on rare labels | every tier and design | every tier and design |
+  | pgdocket, uniform labels: own interval, T, E | 83%, 89%, 93% | all below 94% |
+
+- **Monte Carlo error is small next to the effects.** Each number resampled within its own simulation error; the last
+  column is the share of resamples in which the reading drawn from it holds:
+
+  | Headline number | Value | Monte Carlo SE | Reading holds |
+  | --- | --- | --- | --- |
+  | Labels U, C and G need on citations, against the weighted draw | 8.5–12.1× | at most 0.9% | 100% |
+  | Coverage of U, C and G on DecideBench's weighted share | 10–25% | at most 1.0 point | 100% |
+  | The weighted draw with the labels only, against it with the model | 1.4–5.0× | at most 1.8% | 58% (each 82–100%) |
+  | The weighted draw against weight × uncertainty | 0.95–1.80× | at most 2.7% | 72% (each 86–100%) |
+  | Labels U, C and G need to beat the answer without labels | 145–7,353 | at most 9% | 100% |
+  | Phase 20: count queries meeting the line, of 108 | 68–88; DecideSQL 10 | about 1 query | 100% |
+  | DecideSQL's coverage of groups with more than ten positives | 67% | under 0.1 point | 100% |
+  | The exact count on rare labels, worst mean and 10th percentile | 98.9%, 97.5% | at most 0.2 point | 100% |
+  | The exact count's width against T, uniform sampling | 1.10× | 0.7% | 55% |
+  | pgdocket, uniform labels: own interval, T, E | 83%, 89%, 93% | at most 0.2 point | 100% |
+
+  For the two rows of the model's contribution the reading is every member's class at once (adds, a little, no gain).
+- **Against the expectations written before the run.** As expected: DecideBench's effective number is below 10 and every
+  citation and Amazon category output's at least 30; the weight does it at every k on Amazon; on DecideBench the weighted
+  draw or weight × uncertainty misses the strict line; the design-based intervals meet it less often and still far more
+  often than DecideSQL's; the exact count meets it everywhere; Monte Carlo errors are under 10%, and phase 21's width
+  reading holds in about half the resamples. Not as expected: the rows labelled for certain carry 34% and 36% of the
+  votes in two Amazon categories, not under a quarter; without the top 1% the designs that ignore the votes still need
+  1.8–4.6× on DecideBench, not under 1.5×, so the gain does not rest on those 19 reviews; on citations and Amazon votes
+  three readings change at the strict line.
+
+**What it means for `kevdb` and the paper.** The weight's gain holds without the reviews that carry the most votes, so
+it is not one or a few rows; its size is. The paper should give each multiple with the weights' effective number and the
+range without the top reviews. The coverage line decides one reading, DecideBench's weighted share, where the weighted
+draw covers 93.5–94.0%: the paper states its line and gives the strict one beside it. DecideSQL's count intervals meet
+the strict line on 8 of 108 queries, the design-based ones on 64–84. Monte Carlo errors can stand beside the numbers;
+two readings sit at their threshold and are worded as such: Kev-0.8B on citations (pays off or gain in validity: 43%)
+and the exact count's width under uniform sampling (1.10×, "valid, wider" in 55%). `kevdb.allocation` is unchanged.
+
+Cost: none; no model was called and nothing was downloaded. Machine time: 4 minutes for the cells with 14 processes and
+10 for the analysis.
+
 ## Limitations
 
 - Two datasets and one LLM as upper model. The published systems' times and costs were measured in 2025 with Gemini 2.5
@@ -1903,6 +1993,11 @@ Cost: none; no model was called and nothing was downloaded. The owner's reading 
   ambiguous a text is. The quotes are not the whole reviews, so "the text reads as Jev answered" says the quote misleads,
   not that the critic's score is wrong. With 43% unclear, the shares siding with the score or with Jev are each lower
   bounds. The texts state no license and stay local.
+- Phase 24: the leave-out removes the most-voted reviews only, per category, and redraws; it is not a resampling of
+  the population. The strict line is one alternative line, and phase 21's width readings select their outputs by the
+  same line, so some become unassessable. The Monte Carlo resampling treats each stored summary as normal or binomial,
+  as phase 18. Part A reads no label, so its values were seen in the rehearsal before the freeze. The second reading of
+  phase 23 is pending.
 - Phase 9: 128 reviews of one movie and one pair of opposite questions; the truth is the critics' overall verdict, not the
   text's sentiment, so no form reaches a high F1. Pairs are not independent, so intervals resample reviews. Kev-4B ran one
   question and one k. Times measured once. Packing with the second review kept in the state (phase 8's S) was not tested,
@@ -2009,6 +2104,12 @@ The primary analysis, success criteria and stopping rules of each phase were wri
 - Phase 23 ran without deviation after its freeze. Before it, the first draw used the cutoff p ≤ 1 − .9, which floating
   point puts just below .1, and found 104 confident disagreements instead of 119; its files were deleted unopened and the
   sample drawn again as the standard says. protocol/p23.txt records it.
+- Phase 24 ran without deviation after its freeze, in one go. Before the freeze it differed from its plan in eight points
+  (protocol/p24.txt, DEVIATIONS): a corrected share in one expectation (55%, not 45%); the test of phase 20's shares
+  runs in a fresh process; part B redraws at the reduced size and keeps each row's group; part D's members and verdicts
+  were set where the plan left them open; part E's page saves to its own file and browser key, and its seeds were set;
+  an inventory checks the earlier checksums. The rehearsal found one bug, a missing import in the analysis, fixed
+  before the freeze.
 - The follow-up's size was set by the remaining balance. OpenRouter reserves credit per in-flight request based on its
   output limit and rejects concurrent requests when the balance is low, so collection took three runs (lower output
   limit, less concurrency, waiting after rejections); no answer was analysed between them.
@@ -2153,10 +2254,19 @@ P7_NO_REPORT=1 ./experiments/database/p7_run.sh --model kev-0.8b && P7_MODEL=kev
 # open out/database/p23/audit.html in a browser, answer the 300 reviews, save the export as out/database/p23/labels.csv
 .venv/bin/python experiments/database/p23_report.py               # the readings; out/database/p23/report.txt
 .venv/bin/python experiments/database/p23_figures.py              # the figure, into report/figures/
+
+# Phase 24: robustness of phases 17-22 and a second reader for phase 23. Replays phases 17-22's cells (run them first); no API key, no model, free
+.venv/bin/python experiments/database/p24_inventory.py            # the earlier phases' checksums
+./experiments/database/p24_run.sh --rehearsal                     # optional: the whole run on simulated labels, about 10 min
+./experiments/database/p24_run.sh                                 # about 15 min with 14 processes; out/database/p24/report.txt
+.venv/bin/python experiments/database/p24_figures.py              # the figure, into report/figures/
+.venv/bin/python experiments/database/p24_sample.py               # the second reader's page and key, into out/database/p24/reader2
+# the reader answers out/database/p24/reader2/reader2.html and saves the export as out/database/p24/reader2/labels.csv
+.venv/bin/python experiments/database/p24_reader.py               # the agreement of the two readers; out/database/p24/reader2/report.txt
 ```
 
 The actual cost of running everything: Jev about $3.4 (plus $0.45 for phase 6, $0.03 for phase 7, $1.29 for phase 8,
-$1.31 for phase 9, $0.62 for phase 17, $0.33 for phase 19 and $0.04 for phase 20; phases 10–16, 18 and 21–23 used no
+$1.31 for phase 9, $0.62 for phase 17, $0.33 for phase 19 and $0.04 for phase 20; phases 10–16, 18 and 21–24 used no
 paid service), OpenRouter $19.97 (the whole $20 top-up). Results go to `out/database/` (not committed), with a
 `report.txt` or similarly named text file per phase.
 
