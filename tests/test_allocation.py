@@ -1,6 +1,6 @@
 """kevdb.allocation on small synthetic DuckDB tables: budgets, groups that overlap, weights, exactness when every row is labelled,
-unbiasedness over many draws, refusals, rows labelled for certain, and that it reproduces the designs phases 16 and 17 froze.
-Reads no data file, calls no model."""
+unbiasedness over many draws, refusals, rows labelled for certain, that it reproduces the designs phases 16 and 17 froze, and
+phase 21's exact count interval for rare labels (its numbers, where it applies, its coverage). Reads no data file, calls no model."""
 
 import sys
 from pathlib import Path
@@ -113,11 +113,152 @@ def test_capped_rows_are_labelled_for_certain_and_the_budget_is_met():
     assert certain.any() and plan.chosen[certain].all() and plan.pi.sum() == pytest.approx(60) and (plan.pi <= 1).all()
 
 
-def test_where_nothing_is_capped_it_reproduces_the_design_phase_16_froze():
+def phase21_exact(codes: np.ndarray, pi: np.ndarray, xi: np.ndarray, y: np.ndarray):
+    """Rule E as experiments/database/p21_run.py computes it on unweighted groups (codes 0..K-1): where fewer than five labelled rows
+    carry the rarer observed label, that label's count interval as shares, hypergeometric where every row of the group has the same
+    inclusion probability, the worst-case Poisson-binomial bound elsewhere (the branch of C and QC). Returns (fires, low, high)."""
+    sys.path.insert(0, str(ROOT / "experiments" / "database"))
+    import p16_methods as M
+    import p21_methods as M21
+
+    N, K = len(codes), int(codes.max()) + 1
+    n = np.bincount(codes, minlength=K)
+    A = sp.csr_matrix((1.0 / n[codes], (np.arange(N), codes)), shape=(N, K))
+    ctx = M.Context(y[:, None], np.full((N, 1), 0.5), np.arange(N) % 2, np.zeros((N, 1), np.int64), codes, A, np.ones(K), A, np.ones(K))
+    m, pos, neg = M21.counts(ctx, xi, y)
+    s, chosen = np.minimum(pos, neg).astype(np.int64), pos <= neg
+    fires = s < M21.SWITCH
+    lo, hi = np.zeros(K, np.int64), np.zeros(K, np.int64)
+    for k in np.flatnonzero(fires):
+        rows = codes == k
+        if (pi[rows] == pi[rows][0]).all():
+            c = M21.hypergeom_counts([n[k]], [int(m[k])], [s[k]])
+        else:
+            c = M21.exact_unequal(M21.Shape(ctx), np.array([k]), chosen, xi, y, pi)
+        lo[k], hi[k] = c[0][0], c[1][0]
+    low, high = M21.count_to_share(lo, hi, n.astype(float), chosen)
+    return fires, low, high
+
+
+def rows_of(n, pi, labels=(), weight=1.0):
+    """One group's rows as (inclusion probability, label or None if not labelled, weight); the first len(labels) rows are labelled."""
+    pi, weight = np.broadcast_to(pi, n), np.broadcast_to(weight, n)
+    return [(float(pi[i]), labels[i] if i < len(labels) else None, float(weight[i])) for i in range(n)]
+
+
+def hand_plan(groups: dict):
+    """A Plan whose inclusion probabilities and draw are set by hand: groups maps a name to its rows (rows_of)."""
+    rows = [(name, *r) for name in sorted(groups) for r in groups[name]]
+    N, names = len(rows), sorted(groups)
+    codes = np.array([names.index(r[0]) for r in rows])
+    pi = np.array([r[1] for r in rows])
+    xi = np.array([r[2] is not None for r in rows])
+    y = np.array([r[2] or 0 for r in rows], float)
+    w = np.array([r[3] for r in rows])
+    keys = [f"r{i}" for i in range(N)]
+    plan = allocation.Plan(keys, np.full(N, 0.5), names, np.arange(N), codes, w / np.bincount(codes, weights=w)[codes], pi, xi,
+                           np.arange(N) % 2)
+    return plan, {keys[i]: int(y[i]) for i in np.flatnonzero(xi)}, codes, y
+
+
+def test_the_exact_interval_matches_phase_21_on_small_cases(monkeypatch):
+    plan, labels, codes, y = hand_plan({
+        "a": rows_of(30, 0.2, [1, 0, 0, 0, 0, 0]),  # equal probabilities: the hypergeometric interval
+        "b": rows_of(20, 0.4, [1, 1, 1, 0, 1, 1, 0, 1], weight=3.0),  # negatives the rarer label; equal weights are an unweighted share
+        "c": rows_of(12, 0.25),  # nothing labelled: [0, 1]
+        "d": rows_of(25, [1.0, 1.0, 0.3, 0.3, 0.05, 0.6, 0.6] + [0.05] * 14 + [0.3] * 3 + [0.6],  # unequal, two labelled for certain
+                     [1, 0, 1, 0, 0, 0, 0]),
+        "e": rows_of(6, [0.05] * 5 + [0.06], [1, 1, 0, 0, 0]),  # unequal, and a draw so unlikely that no count is kept
+        "f": rows_of(30, 0.5, [1, 0] * 8),  # eight labelled rows of each label: the t interval
+        "g": rows_of(20, 0.3, [1, 0, 0, 0, 0, 0], weight=np.arange(1.0, 21.0)),  # a rare label in a weighted share: the t interval
+    })
+    out = plan.estimate(labels)
+    assert out.column("output").to_pylist() == list("abcdefg")
+    kind = np.array(out.column("interval").to_pylist())
+    assert kind.tolist() == ["exact"] * 5 + ["t"] * 2
+    low, high = out.column("low").to_numpy(), out.column("high").to_numpy()
+    fires, lo21, hi21 = phase21_exact(codes, plan.pi, plan.chosen, y)
+    exact = kind == "exact"
+    assert fires.tolist() == [True] * 5 + [False, True]  # g has a rare label, but phase 21 defines E for unweighted outputs only
+    assert np.array_equal(low[exact], lo21[exact]) and np.array_equal(high[exact], hi21[exact])
+    assert (low[2], high[2]) == (0.0, 1.0) and low[4] > high[4]  # c: nothing labelled; e: empty, a miss
+    with monkeypatch.context() as m:
+        m.setattr(allocation, "SWITCH", 0)  # the switch off: the t interval everywhere
+        t = plan.estimate(labels)
+    assert np.array_equal(low[~exact], t.column("low").to_numpy()[~exact])
+    assert np.array_equal(high[~exact], t.column("high").to_numpy()[~exact])
+    assert not np.array_equal(low[exact], t.column("low").to_numpy()[exact])
+
+
+@pytest.mark.parametrize("group, weight", [("grp", None), ("tags", None), (None, None), ("grp", "weight"), (None, "weight")])
+def test_where_the_switch_does_not_fire_the_interval_is_unchanged(group, weight, monkeypatch):
+    """Against the same plans with the switch off (SWITCH = 0, the t interval everywhere, which the next test checks against phase 16's
+    frozen numbers): only the outputs where the switch fires change, and only their ends; weighted shares never change."""
+    con, labels = table()
+    kinds = []
+    for seed in range(10):
+        plan = allocation.plan(con, "reviews", key="id", p="p", group=group, weight=weight, budget=100, seed=seed)
+        on = plan.estimate(labels)
+        with monkeypatch.context() as m:
+            m.setattr(allocation, "SWITCH", 0)
+            off = plan.estimate(labels)
+        assert set(off.column("interval").to_pylist()) == {"t"}
+        for name in ("output", "estimate", "labelled", "rows"):
+            assert on.column(name).equals(off.column(name))
+        t = np.array(on.column("interval").to_pylist()) == "t"
+        for name in ("low", "high"):
+            assert np.array_equal(on.column(name).to_numpy()[t], off.column(name).to_numpy()[t])
+        kinds += on.column("interval").to_pylist()
+    if weight:
+        assert set(kinds) == {"t"}
+    if group == "grp" and not weight:
+        assert {"t", "exact"} <= set(kinds)  # both kinds occur, so the comparison above is not empty
+
+
+def rare_table(seed=0):
+    """A group of 200 rows with 4 positives that the cheap model rates like its negatives (p about 0.03), beside an ordinary group of
+    400 rows."""
+    rng = np.random.default_rng(seed)
+    label = np.r_[np.ones(4, int), np.zeros(196, int), (rng.random(400) < 0.4).astype(int)]
+    p = np.r_[np.clip(rng.normal(0.03, 0.01, 200), 0.005, 0.2),
+              np.clip(0.4 + 0.5 * (label[200:] - 0.4) + rng.normal(0, 0.15, 400), 0.02, 0.98)]
+    con = duckdb.connect()
+    con.register("incoming", pa.table({"id": [f"r{i}" for i in range(600)], "grp": ["rare"] * 200 + ["big"] * 400, "p": p,
+                                       "label": label}))
+    con.execute("CREATE TABLE reviews AS SELECT * FROM incoming")
+    return con, {f"r{i}": int(v) for i, v in enumerate(label)}, 4 / 200
+
+
+def test_the_exact_interval_covers_a_rare_label_group(monkeypatch):
+    """At 60 labels a draw labels about 0.4 of the rare group's 4 positives: the exact interval covers its share at least 95% of
+    the time, phase 16's interval (the switch off) below phase 16's coverage line of 93%."""
+    con, labels, truth = rare_table()
+
+    def cover():
+        hits, kinds = 0, set()
+        for seed in range(1000):
+            out = allocation.plan(con, "reviews", key="id", p="p", group="grp", budget=60, seed=seed).estimate(labels)
+            k = out.column("output").to_pylist().index("rare")
+            hits += out.column("low")[k].as_py() - 1e-12 <= truth <= out.column("high")[k].as_py() + 1e-12
+            kinds.add(out.column("interval")[k].as_py())
+        return hits / 1000, kinds
+
+    coverage, kinds = cover()
+    assert kinds == {"exact"} and coverage >= 0.95
+    monkeypatch.setattr(allocation, "SWITCH", 0)
+    coverage_t, kinds = cover()
+    assert kinds == {"t"} and coverage_t < 0.93
+
+
+@pytest.mark.parametrize("switch", [0, allocation.SWITCH])
+def test_where_nothing_is_capped_it_reproduces_the_design_phase_16_froze(switch, monkeypatch):
+    """With the switch off (SWITCH = 0), every interval is phase 16's; with it on, phase 16's where the switch does not fire and phase
+    21's exact count interval (this design's probabilities differ: the worst-case Poisson-binomial bound) where it does."""
     sys.path.insert(0, str(ROOT / "experiments" / "database"))
     import p16_data as D
     import p16_methods as M
 
+    monkeypatch.setattr(allocation, "SWITCH", switch)
     con, labels = table()
     rows = con.execute("SELECT id, grp, p, label FROM reviews").fetchall()
     keys = [r[0] for r in rows]
@@ -138,6 +279,13 @@ def test_where_nothing_is_capped_it_reproduces_the_design_phase_16_froze():
         plan = allocation.plan(con, "reviews", key="id", p="p", group="grp", budget=40, h=0.10, uniforms=U1, salt="p16|test|")
         assert np.allclose(plan.pi, pi_) and (plan.chosen == xi).all()
         out = plan.estimate(labels)
+        exact = np.array(out.column("interval").to_pylist()) == "exact"
+        if switch:
+            fires, lo21, hi21 = phase21_exact(codes, pi_, xi, y[:, 0])
+            assert np.array_equal(exact, fires)
+            lo, hi = np.where(exact, lo21, lo), np.where(exact, hi21, hi)
+        else:
+            assert not exact.any()
         assert np.allclose(out.column("estimate").to_numpy(), theta)
         assert np.allclose(out.column("low").to_numpy(), lo) and np.allclose(out.column("high").to_numpy(), hi)
 
@@ -170,5 +318,6 @@ def test_it_reproduces_the_design_phase_17_froze():
         plan = allocation.plan(con, "cited", key="id", p="p", weight="cites", budget=60, h=0.01, uniforms=U1, salt="p17|test|")
         assert np.allclose(plan.pi, pi) and (plan.chosen == xi).all()
         out = plan.estimate(labels)
+        assert out.column("interval").to_pylist() == ["t"]  # a weighted share: no exact interval
         assert np.allclose(out.column("estimate").to_numpy(), theta)
         assert np.allclose(out.column("low").to_numpy(), lo) and np.allclose(out.column("high").to_numpy(), hi)

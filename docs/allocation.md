@@ -21,7 +21,7 @@ con.execute("""CREATE TABLE scored AS
 plan = allocation.plan(con, "scored", key="id", p="p", group="movie", budget=2000)
 plan.rows()                       # the rows a person should label: key, p, inclusion_probability
 labels = {...}                    # key -> 0 or 1, for every row in plan.rows()
-plan.estimate(labels)             # per movie: estimate, low, high, labelled, rows
+plan.estimate(labels)             # per movie: estimate, low, high, labelled, rows, interval
 ```
 
 Each output is a share, `sum(weight × label) / sum(weight)` over the rows of its group:
@@ -44,8 +44,17 @@ through a join, weighted by box office) on Jev's cached answers.
   each weighted by its inclusion probability, so a biased or miscalibrated model costs precision, never validity.
 - **Every chosen row must be labelled, and no other label may be added.** A missing label, or labels chosen by hand,
   breaks the guarantee; `estimate` refuses a missing one.
-- **95% intervals from the labels themselves**, with Student's t on the number of labels behind each output. An output
-  with too few labels gets [0, 1], and a point only when every row of it was labelled.
+- **95% intervals from the labels themselves**, with Student's t on the number of labels behind each output, except where
+  a group's label is rare (next point). With the t interval, an output with too few labels gets [0, 1], and a point only
+  when every row of it was labelled.
+- **An exact interval where a label is rare.** Where fewer than five labelled rows of an unweighted group carry its rarer
+  label, the t interval can miss far more often than 5%: in [phase 21](../experiments/database/README.md#phase-21-can-the-per-group-intervals-be-made-valid-for-rare-labels),
+  on phase 20's DecideBench draws under the design described below, it covered the worst tenth of such groups as little
+  as 54% of the time. There `estimate` gives the exact interval for that label's count instead (when the group's rows had
+  unequal chances of a label, it assumes the worst about which unlabelled rows carry it), and the `interval` column says
+  `exact` instead of `t`. In phase 21 this covered such groups at least 98.3% of the time in the worst tenth. It is wider
+  on those groups, where the t interval was too narrow; on well-sampled groups it was within 2% of the t interval's width
+  at the largest budgets but 17–44% wider at three others. Weighted shares have no exact interval and keep the t interval.
 - **A second model's answers are not labels.** In phase 16, intervals for the share of positive reviews built that way
   covered the second model's own share 94–95% of the time and the human truth 0–0.1%: when Jev is wrong, other models
   are wrong 64–85% of the time.

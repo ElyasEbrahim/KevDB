@@ -14,9 +14,17 @@ repeats rows heavily; on phase 17's citation-weighted shares of 17,797 arXiv pap
 budget on a human pilot to locate the errors did not do better than the model's uncertainty, so there is no pilot stage.
 See experiments/database/README.md, "Phase 16" and "Phase 17", and docs/allocation.md.
 
+The interval is phase 16's Student's t interval, except on an output whose rows count equally (an unweighted count or share)
+with fewer than five labelled rows of its rarer label. There the t interval can miss far more often than 5% (in phase 21,
+under this design, it covered the worst tenth of such groups as little as 54% of the time), so the interval is phase 21's
+exact interval for that label's count: the hypergeometric one when every row of the output had the same inclusion
+probability, otherwise the worst case over which unlabelled rows carry the label. It met phase 16's coverage line on such
+groups under all five designs phase 21 tried (worst tenth at least 98.3% under this one). See experiments/database/README.md,
+"Phase 21".
+
     plan = allocation.plan(con, "reviews", key="id", p="p", group="movie", budget=2000)
     plan.rows()                       # the rows to label: key, p, inclusion_probability (a pyarrow table)
-    plan.estimate({key: label, ...})  # per group: estimate, low, high, labelled, rows (a pyarrow table)
+    plan.estimate({key: label, ...})  # per group: estimate, low, high, labelled, rows, interval (a pyarrow table)
 
 Outputs are shares: sum(weight x label) / sum(weight) over the rows of each group (weight 1 unless `weight` is given).
 `group` may be a list column, so that a row counts in several groups, as when a join repeats it.
@@ -34,6 +42,9 @@ import numpy as np
 import pyarrow as pa
 
 MIX = 0.2  # share of the budget spread uniformly over the rows that are not labelled for certain
+SWITCH = 5  # the exact count interval replaces the t interval where fewer than SWITCH labelled rows carry the rarer label
+BUCKETS = (16, 128, 1024, 8192, 1 << 20)  # outputs batched by their number of unlabelled rows, for the Poisson-binomial bound
+CELLS = 1 << 21  # at most this many padded entries per batch
 
 
 def folds(keys: list, salt: str = "kevdb:") -> np.ndarray:
@@ -102,6 +113,204 @@ def interval(theta: np.ndarray, V: np.ndarray, df: np.ndarray, certain: np.ndarr
     return np.clip(theta - half, 0, 1), np.clip(theta + half, 0, 1)
 
 
+# ---------------------------------------------------------------- exact count intervals (phase 21's rule E)
+# Ported from experiments/database/p21_methods.py, which stays the reference: tests/test_allocation.py checks that they agree.
+
+def _last_true(pred, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    """Per item: the largest M in [lo, hi] with pred(items, M) true, for pred true up to some M and false after; lo - 1 where
+    pred(lo) is false. pred(items, M) is evaluated on the index array items only."""
+    lo, hi = np.asarray(lo, np.int64), np.asarray(hi, np.int64)
+    items = np.arange(len(lo))
+    out = np.empty(len(lo), np.int64)
+    if not len(lo):
+        return out
+    top = pred(items, hi)
+    out[top] = hi[top]
+    work = ~top
+    if work.any():
+        w = items[work]
+        bottom = pred(w, lo[w])
+        out[w[~bottom]] = lo[w[~bottom]] - 1
+        work[w[~bottom]] = False
+    L, H = lo.copy(), hi.copy()  # pred(L) true, pred(H) false on work
+    while True:
+        w = np.flatnonzero(work & (H - L > 1))
+        if not w.size:
+            break
+        mid = (L[w] + H[w]) // 2
+        ok = pred(w, mid)
+        L[w[ok]] = mid[ok]
+        H[w[~ok]] = mid[~ok]
+    out[work] = L[work]
+    return out
+
+
+def _first_true(pred, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    """Per item: the smallest M in [lo, hi] with pred(items, M) true, for pred false up to some M and true after; hi + 1 where
+    pred(hi) is false."""
+    lo, hi = np.asarray(lo, np.int64), np.asarray(hi, np.int64)
+    items = np.arange(len(lo))
+    out = np.empty(len(lo), np.int64)
+    if not len(lo):
+        return out
+    bottom = pred(items, lo)
+    out[bottom] = lo[bottom]
+    work = ~bottom
+    if work.any():
+        w = items[work]
+        top = pred(w, hi[w])
+        out[w[~top]] = hi[w[~top]] + 1
+        work[w[~top]] = False
+    L, H = lo.copy(), hi.copy()  # pred(L) false, pred(H) true on work
+    while True:
+        w = np.flatnonzero(work & (H - L > 1))
+        if not w.size:
+            break
+        mid = (L[w] + H[w]) // 2
+        ok = pred(w, mid)
+        H[w[ok]] = mid[ok]
+        L[w[~ok]] = mid[~ok]
+    out[work] = H[work]
+    return out
+
+
+def hypergeom_counts(n, m, s, alpha: float = 0.05):
+    """The counts M in [s, s + n - m] with P(S <= s | M) > alpha/2 and P(S >= s | M) > alpha/2, S hypergeometric (population n,
+    M rows with the label, m drawn without replacement): the Clopper-Pearson form. Vectorised; returns (lo, hi), lo > hi when no
+    count is kept."""
+    from scipy.stats import hypergeom
+
+    n, m, s = (np.asarray(v, np.int64) for v in (n, m, s))
+    a = alpha / 2
+
+    def up(i, M_):  # decreasing in M
+        return hypergeom.cdf(s[i], n[i], M_, m[i]) > a
+
+    def down(i, M_):  # increasing in M
+        return hypergeom.sf(s[i] - 1, n[i], M_, m[i]) > a
+
+    return _first_true(down, s, s + n - m), _last_true(up, s, s + n - m)
+
+
+def _sum_below(p0: np.ndarray, u: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """P(S0 + S_k <= t) for k = 0..L (columns), per item (rows): S0 the number drawn among the probabilities p0 (K, w), S_k among
+    the first k of u (K, L), independent draws; t (K,) at most w (negative t gives 0). Elementary symmetric sums of the odds over
+    prefixes."""
+    K, L = u.shape
+    width = p0.shape[1]
+    tmax = int(max(t.max(initial=-1), 0))
+    # distribution of S0 over 0..width
+    d0 = np.zeros((K, width + 1))
+    d0[:, 0] = 1.0
+    for c in range(width):
+        pc = p0[:, c:c + 1]
+        d0 = d0 * (1 - pc) + np.concatenate([np.zeros((K, 1)), d0[:, :-1]], axis=1) * pc
+    odds = u / (1 - np.minimum(u, 1 - 1e-15))
+    logprod = np.concatenate([np.zeros((K, 1)), np.cumsum(np.log1p(-np.minimum(u, 1 - 1e-15)), axis=1)], axis=1)  # (K, L + 1)
+    e = [np.ones((K, L + 1))]
+    for j in range(1, tmax + 1):
+        prev = e[-1]
+        cur = np.zeros((K, L + 1))
+        cur[:, 1:] = np.cumsum(odds * prev[:, :-1], axis=1)
+        e.append(cur)
+    # P(S_k <= j) for j = 0..tmax
+    cum = np.cumsum(np.stack(e, axis=2), axis=2)  # (K, L + 1, tmax + 1)
+    below = np.exp(logprod)[:, :, None] * cum
+    out = np.zeros((K, L + 1))
+    for a in range(width + 1):
+        j = t - a  # P(S_k <= t - a)
+        ok = j >= 0
+        if not ok.any():
+            continue
+        jj = np.clip(j, 0, tmax)
+        term = np.take_along_axis(below, jj[:, None, None].repeat(L + 1, axis=1), axis=2)[:, :, 0]
+        out += np.where(ok[:, None], d0[:, a:a + 1] * term, 0.0)
+    return np.minimum(out, 1.0)
+
+
+def pb_counts(p0: np.ndarray, s: np.ndarray, u_asc: np.ndarray, u_len: np.ndarray, alpha: float = 0.05):
+    """The worst-case Poisson-binomial counts, per item. p0 (K, SWITCH - 1): the inclusion probabilities of the label's s labelled
+    rows (padded with 0); u_asc (K, L): the unlabelled rows' probabilities sorted ascending (u_len of them, padded with 0 on the
+    right). The upper end is s plus the largest k <= u_len with P(S <= s) > alpha/2 when the unseen rows of the label are the k
+    unlabelled rows with the smallest probabilities; the lower end s plus the smallest k <= u_len with P(S >= s) > alpha/2 when they
+    are the k with the largest. Returns (lo, hi), lo > hi when no count is kept."""
+    a = alpha / 2
+    K, L = u_asc.shape
+    cols = np.arange(L + 1)[None, :]
+    valid = cols <= u_len[:, None]
+    up = _sum_below(p0, u_asc, s)  # P(S <= s) after k smallest, non-increasing in k
+    k_hi = (valid & (up > a)).sum(axis=1) - 1
+    # descending prefixes: the u_len real entries reversed, then the padding
+    idx = u_len[:, None] - 1 - np.arange(L)[None, :]
+    u_desc = np.where(idx >= 0, np.take_along_axis(u_asc, np.clip(idx, 0, max(L - 1, 0)), axis=1), 0.0) if L else u_asc
+    below = _sum_below(p0, u_desc, s - 1)  # P(S <= s - 1) after k largest
+    reach = np.where(s[:, None] > 0, 1.0 - below, 1.0)  # P(S >= s), non-decreasing in k
+    k_lo = (valid & ~(reach > a)).sum(axis=1)  # the first k with P(S >= s) > a; u_len + 1 if none
+    return s + k_lo, s + k_hi
+
+
+def exact_unequal(row: np.ndarray, col: np.ndarray, K: int, outs: np.ndarray, chosen_pos: np.ndarray, xi: np.ndarray, y: np.ndarray,
+                  prob: np.ndarray, known: np.ndarray | None = None, alpha: float = 0.05):
+    """The worst-case Poisson-binomial count interval of the chosen label (positives where chosen_pos, per output) for the outputs outs,
+    each with fewer than SWITCH labelled rows of that label. row, col: the (row, output) memberships, each row at most once per output;
+    prob: the probability with which each row was drawn; known: rows whose labels are given whatever the draw (labelled for certain),
+    counted outside it. Returns (lo, hi) counts per output in outs."""
+    outs = np.asarray(outs, np.int64)
+    if not len(outs):
+        return np.zeros(0, np.int64), np.zeros(0, np.int64)
+    where = np.full(K, -1, np.int64)
+    where[outs] = np.arange(len(outs))
+    c = where[col]
+    keep = c >= 0
+    c, r = c[keep], row[keep]
+    lab = np.where(chosen_pos[outs][c], y[r] == 1, y[r] == 0)
+    x = xi[r]
+    kn = known[r] if known is not None else np.zeros(len(r), bool)
+    Kt = len(outs)
+    s1 = np.bincount(c, weights=(kn & lab).astype(float), minlength=Kt).astype(np.int64)
+    # the label's rows drawn outside the known set: fewer than SWITCH per output
+    m0 = x & lab & ~kn
+    c0, p0v = c[m0], prob[r[m0]]
+    order = np.argsort(c0, kind="stable")
+    c0, p0v = c0[order], p0v[order]
+    start = np.searchsorted(c0, np.arange(Kt))
+    rank = np.arange(len(c0)) - start[c0]
+    if len(rank) and rank.max() >= SWITCH - 1:
+        raise ValueError(f"more than {SWITCH - 1} labelled rows of the chosen label")
+    p0 = np.zeros((Kt, SWITCH - 1))
+    p0[c0, rank] = p0v
+    s2 = np.bincount(c0, minlength=Kt).astype(np.int64)
+    # the unlabelled rows, sorted by probability within each output
+    mu = ~x & ~kn
+    cu, pu = c[mu], prob[r[mu]]
+    order = np.lexsort((pu, cu))
+    cu, pu = cu[order], pu[order]
+    u_len = np.bincount(cu, minlength=Kt).astype(np.int64)
+    ustart = np.concatenate([[0], np.cumsum(u_len)[:-1]])
+    lo = np.empty(Kt, np.int64)
+    hi = np.empty(Kt, np.int64)
+    done = np.zeros(Kt, bool)
+    for size in BUCKETS + (int(u_len.max()),):  # the last pass takes the outputs larger than every bucket
+        todo = np.flatnonzero(~done & (u_len <= size))
+        if not todo.size:
+            continue
+        done[todo] = True
+        for b in np.array_split(todo, -(-len(todo) * (int(u_len[todo].max()) + 1) // CELLS)):  # the padding does not change the bound
+            L = int(u_len[b].max())
+            u = np.zeros((len(b), L))
+            if L:
+                rows_b = np.repeat(np.arange(len(b)), u_len[b])
+                cols_b = np.arange(int(u_len[b].sum())) - np.repeat(np.concatenate([[0], np.cumsum(u_len[b])[:-1]]), u_len[b])
+                u[rows_b, cols_b] = pu[np.repeat(ustart[b], u_len[b]) + cols_b]
+            lo[b], hi[b] = pb_counts(p0[b], s2[b], u, u_len[b], alpha)
+    return s1 + lo, s1 + hi
+
+
+def count_to_share(lo: np.ndarray, hi: np.ndarray, n: np.ndarray, chosen_pos: np.ndarray):
+    """A count interval of the chosen label to an interval for the share of label 1."""
+    return np.where(chosen_pos, lo / n, (n - hi) / n), np.where(chosen_pos, hi / n, (n - lo) / n)
+
+
 @dataclass
 class Plan:
     """Which rows to label, with each row's inclusion probability, and how to turn their labels into estimates."""
@@ -129,8 +338,54 @@ class Plan:
         at = np.flatnonzero(self.chosen)
         return pa.table({"key": [self.keys[i] for i in at], "p": self.p[at], "inclusion_probability": self.pi[at]})
 
+    def _exact(self, y: np.ndarray, alpha: float):
+        """Phase 21's rule E: per output, whether the exact count interval replaces the t interval, and its ends as shares.
+
+        It applies to an output whose rows count equally (rows of weight 0 count in no output; a row listed twice in a group counts
+        twice) and whose labelled rows are 0 or 1, where fewer than SWITCH labelled rows carry the rarer observed label (positives on
+        a tie). The interval is for that label's count, divided by the output's rows: the hypergeometric one when every row of the
+        output had the same inclusion probability, otherwise the worst-case Poisson-binomial bound, with the rows labelled for
+        certain counted as known."""
+        N, K = len(self.keys), len(self.outputs)
+        pairs, at = np.unique(self.member_output * N + self.member_row, return_inverse=True)
+        a = np.bincount(at, weights=self.influence)  # per (output, row): the row's influence on the output
+        keep = a > 0
+        col, row, a = pairs[keep] // N, pairs[keep] % N, a[keep]
+        n = np.bincount(col, minlength=K)
+        amin, amax = np.full(K, np.inf), np.zeros(K)
+        np.minimum.at(amin, col, a)
+        np.maximum.at(amax, col, a)
+        x, yr = self.chosen[row], y[row]
+        odd = np.bincount(col, weights=(x & (yr != 0) & (yr != 1)).astype(float), minlength=K) > 0
+        m = np.bincount(col, weights=x.astype(float), minlength=K).astype(np.int64)
+        pos = np.bincount(col, weights=(x & (yr == 1)).astype(float), minlength=K).astype(np.int64)
+        neg = m - pos
+        s = np.minimum(pos, neg)
+        fires = (n > 0) & (amax - amin <= 1e-12 * amax) & ~odd & (s < SWITCH)
+        chosen_pos = pos <= neg
+        pmin, pmax = np.full(K, np.inf), np.full(K, -np.inf)
+        np.minimum.at(pmin, col, self.pi[row])
+        np.maximum.at(pmax, col, self.pi[row])
+        lo, hi = np.zeros(K, np.int64), np.zeros(K, np.int64)
+        equal = fires & (pmin == pmax)
+        if equal.any():
+            lo[equal], hi[equal] = hypergeom_counts(n[equal], m[equal], s[equal], alpha)
+        unequal = np.flatnonzero(fires & ~equal)
+        if unequal.size:
+            lo[unequal], hi[unequal] = exact_unequal(row, col, K, unequal, chosen_pos, self.chosen, y, self.pi,
+                                                     self.chosen & (self.pi >= 1), alpha)
+        low, high = count_to_share(lo, hi, np.maximum(n, 1), chosen_pos)
+        return fires, low, high
+
     def estimate(self, labels: Mapping[Any, Any], level: float = 0.95) -> pa.Table:
-        """labels: key -> 0/1 for every chosen row (other keys are ignored). One row per output: estimate, low, high, labelled, rows."""
+        """labels: key -> 0/1 for every chosen row (other keys are ignored). One row per output: estimate, low, high, labelled, rows,
+        interval.
+
+        interval says which interval the output got: "t", phase 16's Student's t interval around the estimate, or "exact", phase
+        21's exact interval for the count of its rarer label, where fewer than SWITCH labelled rows carry that label and the
+        output's rows count equally (an unweighted count or share). The exact interval does not use the model, so the estimate may
+        lie outside it; it is empty (low > high) when no count is consistent with the labels at this level, which can happen only
+        under unequal inclusion probabilities, and in at most 1 - level of draws, since it is then a miss."""
         chosen = np.flatnonzero(self.chosen)
         missing = [self.keys[i] for i in chosen if self.keys[i] not in labels]
         if missing:
@@ -149,8 +404,11 @@ class Plan:
         V = self._sum(np.where(x, res**2 * (1 - self.pi) / self.pi**2, 0.0), squared=True)
         df = self._count(x & (self.pi < 1)) - 1
         low, high = interval(theta, V, df, self._count(~x) == 0, level)
+        exact, exact_low, exact_high = self._exact(y, round(1 - level, 12))  # 1 - 0.95 is 0.050000000000000044 unrounded
+        low, high = np.where(exact, exact_low, low), np.where(exact, exact_high, high)
         return pa.table({"output": [str(o) for o in self.outputs], "estimate": theta, "low": low, "high": high,
-                         "labelled": self._count(x).astype(np.int64), "rows": self._count(np.ones_like(x)).astype(np.int64)})
+                         "labelled": self._count(x).astype(np.int64), "rows": self._count(np.ones_like(x)).astype(np.int64),
+                         "interval": np.where(exact, "exact", "t").tolist()})
 
 
 def plan(con: duckdb.DuckDBPyConnection, table: str, *, key: str, p: str, budget: float, group: str | None = None,
