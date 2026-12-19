@@ -43,8 +43,9 @@ def fig_reuse(res: dict) -> None:
         if max(values) < 1.5:
             ax.text(1.62, yi, f"no design gains: {min(values):.2f}–{max(values):.2f}×", va="center", fontsize=7.5, color=SECONDARY)
             continue
-        best = min(values[:3])
-        ax.text(best, yi + 0.32, f"{best:.1f}×", fontsize=7.5, color=INK, ha="center")
+        valid = [v for (d, *_), v in zip(DESIGNS[:3], values[:3]) if r["coverage_ok"][d]]
+        if valid:  # a design whose intervals miss the coverage line gets its hollow mark, not a multiple
+            ax.text(min(valid), yi + 0.32, f"{min(valid):.1f}×", fontsize=7.5, color=INK, ha="center")
         ax.text(values[3], yi + 0.32, f"{values[3]:.2f}×", fontsize=7.5, color=INK, ha="center")
     ax.set_xscale("log")
     ticks = [t for t in (1, 1.5, 2, 3, 5, 10, 15, 20, 30) if t <= top * 1.3]
@@ -60,12 +61,9 @@ def fig_reuse(res: dict) -> None:
     handles.append(Line2D([], [], linestyle="", marker="o", markersize=6.5, markerfacecolor="white", markeredgecolor=MUTED, markeredgewidth=1.5,
                           label="misses the coverage line"))
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.38, -0.17), ncol=5, frameon=False, fontsize=7.5, handletextpad=0.1, columnspacing=1.0)
-    j1, j2 = res["readings"]["J"]["R1"], res["readings"]["J"]["R2"]
-    lo = min(min(r["rho"][d] for d in ("U", "C", "G")) for r in (j1, j2))
-    hi = max(max(r["rho"][d] for d in ("U", "C", "G")) for r in (j1, j2))
     q = [res["readings"][part][query]["rho"]["QU"] for part in ("J", "S1") for query in ("R1", "R2")]
-    ax.set_title(f"On reviews weighted by helpful votes, designs that ignore the votes miss the coverage line\n"
-                 f"and would need {lo:.1f}–{hi:.1f}× the labels; the vote count alone gets within {min(q):.1f}–{max(q):.1f}×",
+    ax.set_title(f"On reviews weighted by helpful votes, designs that ignore the votes miss the coverage line;\n"
+                 f"the vote count alone gets within {min(q):.1f}–{max(q):.1f}× the query-aware design's labels",
                  loc="left", fontsize=10, color=INK)
     ax.xaxis.grid(True, color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)

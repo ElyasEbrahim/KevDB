@@ -48,8 +48,9 @@ def fig_reuse(results: dict) -> None:
         if query == "A3":
             ax.text(1.62, yi, f"no design gains: {min(values):.2f}–{max(values):.2f}×", va="center", fontsize=7.5, color=SECONDARY)
             continue
-        best = min(values[:3])
-        ax.text(best * 1.04, yi + 0.32, f"{best:.1f}×", fontsize=7.5, color=INK, ha="left")
+        valid = [v for (d, *_), v in zip(DESIGNS[:3], values[:3]) if r["coverage_ok"][d]]
+        if valid:  # a design whose intervals miss the coverage line gets its hollow mark, not a multiple
+            ax.text(min(valid) * 1.04, yi + 0.32, f"{min(valid):.1f}×", fontsize=7.5, color=INK, ha="left")
         ax.text(0.95, yi, f"{values[3]:.2f}×", fontsize=7, color=SECONDARY, ha="right", va="center")
     ax.set_xscale("log")
     ticks = [1, 1.5, 2, 3, 5, 10, 15]
@@ -67,8 +68,10 @@ def fig_reuse(results: dict) -> None:
                           markeredgewidth=1.5, label="misses the coverage line"))
     ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.38, -0.17), ncol=5, frameon=False, fontsize=7.5,
               handletextpad=0.1, columnspacing=1.0)
-    ax.set_title("Choosing papers by their citations needs 8.6–12× fewer labels for citation-weighted answers,\n"
-                 "and the citation count alone does it", loc="left", fontsize=10, color=INK)
+    valid = [r["rho"][d] for part, query, _, _ in ROWS if query != "A3" for r in [results["A"][part][query]]
+             for d in ("U", "C", "G") if r["coverage_ok"][d]]
+    ax.set_title(f"Where their intervals hold, designs that ignore citations need {min(valid):.1f}–{max(valid):.1f}× the labels\n"
+                 "of choosing papers by their citations, and the citation count alone does it", loc="left", fontsize=10, color=INK)
     ax.xaxis.grid(True, color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
     clean(ax, keep=("bottom",))

@@ -82,12 +82,13 @@ gave larger multiples.
 | Box-office-weighted mean of the movie shares | 9.7× | 7.9× |
 | A join repeating reviews with a heavy-tailed count (simulated repetitions) | 2.1–18× | 1.7–17× |
 | Citation-weighted topic shares of 17,797 cited arXiv papers (a real join) | 11.7× | 10.1× |
-| Vote-weighted share of 4–5 star reviews per category, 20,000 Amazon reviews (a real join) | 10.5×\* | 9.4×\* |
+| Vote-weighted share of 4–5 star reviews per category, 20,000 Amazon reviews (a real join) | misses the line\* | misses the line\* |
 | The overall share of positive reviews | 1.2× | 1.0× |
 | 21 restaurant predicates over the same sentences, many rare | 1.0× | 1.0× |
 
-\* At 1,000 labels their 95% intervals also fall short of the coverage line; per review year they cover 86–87% (worst
-tenth 69–72%).
+\* At 1,000 labels their 95% intervals fall short of the coverage line, so the labels they would need are not given: per
+category they cover the truth 92% and 91% of the time (worst tenth 89% and 87%), per review year 86% (worst tenth 69%
+and 70%).
 
 Labelling the capped rows for certain also lowers the error: with the uniform fifth on every row, as before phase 17,
 the design needs 1.06–1.53× these labels where rows are capped (1.53× per movie), and nothing changes where none is.

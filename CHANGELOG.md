@@ -19,12 +19,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   and turn the labels into per-group estimates with 95% intervals that stay valid whatever the model's bias. Documented
   in `docs/allocation.md`, demonstrated on cached answers by `experiments/database/p16_demo.py`.
 - Phase 17 of the database experiments, run and analysed: labels for a query over a real join. On 20,058 arXiv papers
-  of 2020 and their citations (OpenAlex), designs that ignore citations need 8.6–12× the labels of choosing papers by
-  their citations, and per citing year their intervals miss the coverage line; Jev is wrong more often on the most-cited
-  papers. Labelling each movie until its 60% verdict is settled takes a third of the labels of the best fixed budget,
-  but not for ±10-point estimates. Data fetched by `experiments/database/p17_fetch.py`, answers by `p17_collect.py`
-  (Jev $0.62); results in `experiments/database/README.md`, protocol and execution record in
-  `experiments/database/protocol/p17.txt`, scripts `experiments/database/p17_*` and `tests/test_p17.py`.
+  of 2020 and their citations (OpenAlex), designs that ignore citations need 8.9–11.7× the labels of choosing papers by
+  their citations where their intervals hold, and miss the coverage line per citing year and with Kev-0.8B; Jev is
+  wrong more often on the most-cited papers. Labelling each movie until its 60% verdict is settled takes a third of the
+  labels of the best fixed budget, but not for ±10-point estimates. Data fetched by `experiments/database/p17_fetch.py`,
+  answers by `p17_collect.py` (Jev $0.62); results in `experiments/database/README.md`, protocol and execution record
+  in `experiments/database/protocol/p17.txt`, scripts `experiments/database/p17_*` and `tests/test_p17.py`.
 - Phase 18 of the database experiments, run and analysed: betting confidence sequences for labelling each group until
   its requirement is met. On phase 16's movie reviews they need 6–21% fewer labels than phase 17's empirical-Bernstein
   sequences, Jev's probabilities save another 12% on per-movie shares, and the 60% verdict takes a fifth of the best
@@ -34,11 +34,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   scripts `experiments/database/p18_*` and `tests/test_p18.py`.
 - Phase 19 of the database experiments, run and analysed: a second real join. On 20,000 Amazon reviews (Amazon Reviews
   2023, four categories) weighted by their helpful votes, with the reviewer's star rating as the label, designs that
-  ignore the votes miss the coverage line and would need 6.7–10.5× the labels of `kevdb.allocation`'s design; the vote
-  count alone gets within 1.2–1.4×, and Jev's errors do not rise with the votes. Data fetched by
-  `experiments/database/p19_fetch.sh`, answers by `p19_collect.py` (Jev $0.33); results in
-  `experiments/database/README.md`, protocol and execution record in `experiments/database/protocol/p19.txt`, scripts
-  `experiments/database/p19_*` and `tests/test_p19.py`.
+  ignore the votes miss the coverage line (their intervals cover 90–92% of the time per category, 82–87% per review
+  year); the vote count alone gets within 1.2–1.4× the labels of `kevdb.allocation`'s design, and Jev's errors do not
+  rise with the votes. Data fetched by `experiments/database/p19_fetch.sh`, answers by `p19_collect.py` (Jev $0.33);
+  results in `experiments/database/README.md`, protocol and execution record in `experiments/database/protocol/p19.txt`,
+  scripts `experiments/database/p19_*` and `tests/test_p19.py`.
 - Phase 20 of the database experiments, run and analysed: an outside benchmark. On IBM's DecideBench (decide-study v1.0)
   and its recorded decisions of three open decision models, at DecideSQL's own budget of 200 labels per atom, DecideSQL's
   model-based intervals for per-group counts meet the coverage line on 10 of 108 count queries, design-based intervals
@@ -59,14 +59,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   scripts `experiments/database/p21_*` and `tests/test_p21.py`.
 - Phase 22 of the database experiments, run and analysed: the weighted draw as the baseline, and where per-group
   intervals break. Re-reading phases 16–21 against labels drawn in proportion to each record's weight (Kim 2026), the
-  designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on helpful votes (two
-  samples); the same draw estimated from the labels alone needs 1.4–5.1×; the model's uncertainty adds 1.18–1.37× on
-  phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing on citations. No count of
-  labelled errors fixed in advance predicts where phase 16's interval fails, and pgdocket's uncertainty-guided cells of
-  its #18 fail with KevDB's interval too, so the estimator is not the cause. The three joins and their draws are
-  exported for pgdocket (local only). No model called, $0; results in `experiments/database/README.md`, plan in
-  `experiments/database/protocol/p22_plan.md`, protocol and execution record in `experiments/database/protocol/p22.txt`,
-  scripts `experiments/database/p22_*` and `tests/test_p22.py`.
+  designs that ignore the weight need 8.9–11.4× the labels on citations where their intervals hold and miss the coverage
+  line on helpful votes (two samples); the same draw estimated from the labels alone needs 1.4–5.0×; the model's
+  uncertainty adds 1.18–1.37× on phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing on
+  citations. No count of labelled errors fixed in advance predicts where phase 16's interval fails, and pgdocket's
+  uncertainty-guided cells of its #18 fail with KevDB's interval too, so the estimator is not the cause. The three joins
+  and their draws are exported for pgdocket (local only). No model called, $0; results in
+  `experiments/database/README.md`, plan in `experiments/database/protocol/p22_plan.md`, protocol and execution record
+  in `experiments/database/protocol/p22.txt`, scripts `experiments/database/p22_*` and `tests/test_p22.py`.
 - Phase 23 of the database experiments, run and analysed: a blind audit of phase 16's disagreements between Jev's
   answers and the critics' scores. Read from the text alone by one reader, the review sides with the score on 22%
   [16–29%] of the 1,362 disagreements, with Jev's answer on 35% [28–42%], and does not say on 43%; where Jev was
@@ -75,10 +75,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   execution record in `experiments/database/protocol/p23.txt`, scripts `experiments/database/p23_*` and
   `tests/test_p23.py`.
 - Phase 24 of the database experiments, run and analysed: how much the numbers of phases 17–22 rest on a few reviews, a
-  lenient coverage line and simulation noise. With the 1, 10 or 1% most-voted reviews of each category left out, the
-  designs that ignore the votes still need more labels than the weighted draw on both helpful-vote joins, with every
-  model: 1.8–5.6× without the top 1%, against 5.2–9.9× with every review. At a stricter coverage line (mean at least
-  94%, 10th percentile at least 92%) the readings on citations and Amazon votes stand, and on DecideBench's vote-weighted
+  lenient coverage line and simulation noise. With every review, the designs that ignore the votes miss the coverage
+  line on both helpful-vote joins; without the 10 or 1% most-voted reviews of each category they mostly meet it per
+  Amazon category and on DecideBench's share and need 1.8–6.6× the weighted draw's labels (1.8–4.6× without the top
+  1%), and per Amazon review year they still miss it. At a stricter coverage line (mean at least 94%, 10th percentile
+  at least 92%) the readings on citations and Amazon votes stand, and on DecideBench's vote-weighted
   share the weighted draw misses it with four of five models; DecideSQL's count intervals meet it on 8 of 108 queries,
   design-based ones on 64–84. Monte Carlo standard errors of the headline multiples are under 3%. The sample for a
   second reader of 100 of phase 23's reviews is drawn; that reading is pending. No model called, $0; results in
@@ -92,6 +93,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   joins; the uncertainty gain on votes with the models it holds for; check 2 narrowed, not settled; phase 21's width as
   measured; phase 23 as one reader's reading, with intervals; DecideSQL's smaller point errors and honest HAVING
   answers; Koomullil (2026) as its v2 text states it.
+- Phases 17, 19, 22 and 24: a design whose 95% intervals miss the coverage line is given by its coverage, not by the
+  labels it would need. Where their intervals hold, the designs that ignore the weight need 8.9–11.7× the query-aware
+  design's labels on citations and 8.9–11.4× the weighted draw's (published as 8.6–12× and 8.5–12×), and without each
+  category's 1% most-voted reviews 1.8–4.6× (published as 1.8–5.6×); with every review on helpful votes they cover the
+  truth 90–92% of the time per Amazon category and 82–87% per review year (published as needing 6.7–10.5× and
+  5.2–9.9×). The weighted draw estimated from the labels alone needs 1.4–5.0× (published as 1.4–5.1×), and the interval
+  of pgdocket's #18 is named as that study's research interval, not pgdocket's own. The figures `p17_reuse` and
+  `p19_reuse` are redrawn from the frozen results by the same rule: titles count only designs that meet the line, and a
+  hollow mark carries no multiple.
 - `kevdb.allocation` labels for certain the rows whose influence alone would give them a chance of one, and spreads the
   uniform fifth of the budget over the other rows. Spreading it over every row kept those rows below certainty, and with
   heavy-tailed weights the 95% intervals covered too rarely (phase 17's rehearsal: 92%, worst tenth 88–89%). Where rows

@@ -37,11 +37,12 @@ was collected. Results added after seeing the data are marked as post hoc.
 - **Another model cannot stand in for the human labels.** Second models are wrong on 64–85% of the reviews Jev gets
   wrong; used as the reference, their 95% intervals almost never cover the human truth (phase 16).
 - **On a real join, label the records the join counts most.** For the citation-weighted topic shares of 20,058 arXiv
-  papers, choosing papers by their citations needs 8.6–12× fewer labels than designs that ignore them, which per citing
-  year also miss the coverage line; the citation count alone does almost all of it (phase 17). On a second join, 20,000
-  product reviews weighted by their helpful votes, the designs that ignore the votes miss the coverage line on both
-  queries and would need 6.7–10.5× the labels; there the vote count alone gets within 1.2–1.4×, and the model's
-  uncertainty does the rest (phase 19).
+  papers, choosing papers by their citations needs 8.9–11.7× fewer labels than designs that ignore them where their
+  intervals hold; per citing year, and with Kev-0.8B, those designs miss the coverage line. The citation count alone
+  does almost all of it (phase 17). On a second join, 20,000 product reviews weighted by their helpful votes, the
+  designs that ignore the votes miss the coverage line on both queries, covering the truth 90–92% of the time per
+  category and 82–87% per review year; there the vote count alone gets within 1.2–1.4×, and the model's uncertainty
+  does the rest (phase 19).
 - **Whether the model errs more on the most-reused records depends on the data.** Jev gets a topic wrong on 24% of the
   uncited papers and on 37% of those cited 100 times or more; counted alone, its answers give machine learning 39% of the
   citations instead of 18% (phase 17). On the reviews its errors do not change with the votes (about 5% throughout,
@@ -65,17 +66,19 @@ was collected. Results added after seeing the data are marked as post hoc.
   tried, at most 6% wider under uniform sampling except at one setting (10.2%, just over the pre-registered 10%), and up
   to 1.44× at some budgets under the query-aware design (phase 21).
 - **Against the weighted draw, the model's answers count more than its uncertainty.** On citations the designs that
-  ignore the record's weight need 8.5–12× the labels of drawing by weight; on helpful votes (two samples) they miss the
-  coverage line. Drawn by weight but estimated from the labels alone, the answers need 1.4–5.1×; the model's uncertainty
-  in the design adds 1.18–1.37× on phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing
-  on citations. No count of labelled errors fixed in advance says where the per-group interval fails (phase 22).
+  ignore the record's weight need 8.9–11.4× the labels of drawing by weight where their intervals hold; on helpful votes
+  (two samples) they miss the coverage line. Drawn by weight but estimated from the labels alone, the answers need
+  1.4–5.0×; the model's uncertainty in the design adds 1.18–1.37× on phase 19's votes, 1.30–1.80× on DecideBench's
+  with three of five models, and nothing on citations. No count of labelled errors fixed in advance says where the
+  per-group interval fails (phase 22).
 - **By one reader's reading, many of the model's "errors" are the label's.** Read blind, the review text sides with
   Jev's answer on 35% [28–42%] of its 1,362 disagreements with the critics' scores and with the score on 22% [16–29%],
   and does not say on the rest; where Jev was confident, it sides with Jev on 76% (phase 23). A second, independent
   reader is to check 100 of the reviews (phase 24; the reading is pending).
-- **The gain of drawing by weight does not rest on a few reviews, but its size does.** With the 1, 10 or 1% most-voted
-  reviews of each category left out, the designs that ignore the votes still need more labels on both helpful-vote
-  joins, with every model: 1.8–5.6× without the top 1%, against 5.2–9.9× with every review. At a stricter coverage
+- **The gain of drawing by weight does not rest on a few reviews, but its size does.** With every review the designs
+  that ignore the votes miss the coverage line on both helpful-vote joins. Without the 10 or 1% most-voted reviews of
+  each category they mostly meet it per Amazon category and on DecideBench's share, and need 1.8–6.6× the labels of
+  drawing by weight (1.8–4.6× without the top 1%); per Amazon review year they still miss it. At a stricter coverage
   line (mean 94%, 10th percentile 92%) the readings on citations and Amazon votes stand; on DecideBench's
   vote-weighted share the weighted draw itself misses it with four of five models. The Monte Carlo standard error of
   every headline multiple is under 3% of its value (phase 24).
@@ -1270,14 +1273,16 @@ labelling stops, with Jev's probabilities as a control variate or with the label
 fixed-budget design that meets the coverage line needs at least 1.5× the labels for the same error.
 
 **Result: on a real join, choosing papers by how often the join counts them pays off. Designs that ignore the citations
-need 8.6–12× the labels, and per citing year their intervals fall short of the coverage line; the citation count alone
-does almost all of it. Labelling until the requirement is met pays off for the 60% verdict, not for ±10-point shares.**
+need 8.9–11.7× the labels where their intervals meet the coverage line (on the topic shares with Jev); per citing year,
+and with Kev-0.8B, they fall short of it. The citation count alone does almost all of it. Labelling until the
+requirement is met pays off for the 60% verdict, not for ±10-point shares.**
 
 ![Labels needed by each design, relative to the query-aware design](report/figures/p17_reuse.en.png)
 
 *Labels each design needs to reach the query-aware design's error at 1,000 labels. Hollow: the design's 95% intervals
-miss the coverage line at 1,000 labels. The lower rows repeat the reading with Kev-0.8B as the cheap model, and with the
-citations of the arXiv record only.*
+miss the coverage line at 1,000 labels. Left of the line: the citation count alone; above the dots: the fewest labels a
+design that ignores citations needs where its intervals meet the line. The lower rows repeat the reading with Kev-0.8B
+as the cheap model, and with the citations of the arXiv record only.*
 
 ![Jev's errors by citation count, and its answers counted without labels](report/figures/p17_errors.en.png)
 
@@ -1293,10 +1298,10 @@ get 0.08 movies wrong: extrapolated.*
 - **A few papers decide a citation-weighted answer.** With 1,000 labels the query-aware design is off by 0.3–0.8 points
   per topic (typical error), and its intervals cover the truth 94.5% of the time. A uniform sample of 1,000 papers is off
   by up to 5.7 points; to be as accurate it needs about 11,700 of the 17,797 cited papers. Sampling by confidence needs
-  10.1× the labels, by group key 8.9× (and misses the coverage line).
+  10.1× the labels; sampling by group key misses the coverage line (mean 92.3%, worst tenth 88.4%).
 - **Per citing year, only the designs that use citations keep honest intervals.** On the 25 year-by-topic shares,
   uniform, confidence-based and group-key sampling cover the truth less than 90% of the time on the worst tenth of the
-  outputs (85–88%); the query-aware design 94%. For its error they would need 8.6–11.2× the labels.
+  outputs (85–88%); the query-aware design 94%.
 - **The citation count alone does almost all of it.** Picking papers in proportion to their citations needs 0.99–1.06×
   the query-aware design's labels: the model's uncertainty saves at most 6%. On the control, where every paper weighs
   the same, no design gains (0.99–1.09×), and the pairs that equal weights make identical (query-aware and confidence,
@@ -1311,8 +1316,9 @@ get 0.08 movies wrong: extrapolated.*
   The most-cited 1% of the cited papers account for 6.8 of the 23.7 points. Per citing year the counted shares are off
   by 6.0 points on average. More papers without labels do not shrink this.
 - **The same with the other model and the other citation table.** With Kev-0.8B as the cheap model, the designs that
-  ignore citations miss the coverage line on both queries and would need 8.8–12× the labels; the query-aware design meets
-  it (95%, worst tenth 94%). Counting only the arXiv record's citations gives the same verdicts (8.6–11×).
+  ignore citations miss the coverage line on both queries, narrowly on the topic shares (worst tenth just under 90%) and
+  per citing year by more (87–88%); the query-aware design meets it (95%, worst tenth 94%). Counting only the arXiv
+  record's citations gives the same verdicts: 8.9–11.4× on the topic shares, and per citing year a miss of the line.
 - **Labelling until met pays off for the verdict.** Deciding whether each movie is at least 60% positive takes 4,471
   reviews and gets no movie wrong in 2,000 draws. Phase 16's best fixed-budget designs (group key, query-aware, near the
   line) still get 0.08 movies wrong at 12,000 reviews and would need about 13,300.
@@ -1429,14 +1435,15 @@ any design was run on real labels.
 query-aware design's error at 1,000 labels, with the coverage line, at budgets of 100 to 16,000 labels, 2,000 draws each.
 
 **Result: phase 17's result holds on a second join. On both vote-weighted queries the designs that ignore the votes miss
-the coverage line and would need 6.7–10.5× the labels of the query-aware design (6.5–11.8× with Kev-0.8B). Unlike on
-citations, the vote count alone falls short by 1.2–1.4×, and the models' errors do not rise with the votes.**
+the coverage line with either model: their intervals cover the truth 90–92% of the time per category and 82–87% per
+review year, where the query-aware design meets it. Unlike on citations, the vote count alone falls short by 1.2–1.4×,
+and the models' errors do not rise with the votes.**
 
 ![Labels needed by each design on the review queries](report/figures/p19_reuse.en.png)
 
 *Labels each design needs to reach the query-aware design's error at 1,000 labels. Hollow: the design's 95% intervals
-miss the coverage line at 1,000 labels. Numbers above the dots: the vote-count-only design and the best design that
-ignores the votes.*
+miss the coverage line at 1,000 labels. Numbers above the dots: the vote-count-only design; the designs that ignore the
+votes miss the line, so they get no number.*
 
 ![Errors by helpful votes, and Jev's answers counted without labels](report/figures/p19_errors.en.png)
 
@@ -1445,10 +1452,9 @@ category's vote-weighted share of 4–5 star reviews when Jev's yes answers are 
 
 - **The votes decide a vote-weighted answer.** With 1,000 labels the query-aware design's intervals for the four
   category shares cover the truth 94.9% of the time (worst tenth 94.4%). Uniform, confidence-based and group-key samples
-  of 1,000 reviews cover 91–92% (worst tenth 87–89%), and would need 10.5×, 9.4× and 6.8× the labels for the same error.
+  of 1,000 reviews cover 91–92% (worst tenth 87–89%), short of the line.
 - **Per review year the gap in validity is wider.** On the 17 year shares the designs that ignore the votes cover 86–87%
-  (worst tenth 69–72%), the query-aware design 93.9% (worst tenth 90.9%). For its error they would need 6.7–10.4× the
-  labels.
+  (worst tenth 69–72%), the query-aware design 93.9% (worst tenth 90.9%).
 - **The vote count does most of it; the model's uncertainty saves another 15–27%.** Picking reviews in proportion to
   their votes meets the coverage line and needs 1.18–1.24× the query-aware design's labels with Jev, 1.34–1.37× with
   Kev-0.8B; on citations the count alone was within 1.06×. A likely reason (post hoc): both models are right on 95% of
@@ -1463,7 +1469,8 @@ category's vote-weighted share of 4–5 star reviews when Jev's yes answers are 
   year its counted yes answers are off by 3.4 points on average, and by more than 1 point in 88% of the years. The
   most-voted 1% of the reviews carry little of it: 0.3 of Digital Music's 12.5 points.
 - **The same with the other model.** With Kev-0.8B as the cheap model the designs that ignore the votes miss the coverage
-  line on both queries and would need 6.5–11.8× the labels; the query-aware design meets it (95%, worst tenth 93–95%).
+  line on both queries, covering 90–91% per category (worst tenth 84–87%) and 82–83% per review year (worst tenth
+  59–65%); the query-aware design meets it (95%, worst tenth 93–95%).
   Every verdict of the phase holds in at least 98% of phase 18's Monte Carlo resamples.
 - **Against the expectations written before the run**: as expected, the query-aware design gains on both vote-weighted
   queries (in validity, since no design that ignores the votes meets the coverage line), the control gains nothing and
@@ -1699,10 +1706,11 @@ estimate's variance (λ_half). pgdocket's 45 cells of #18 (500 Kubernetes issues
 interval and phase 21's exact count.
 
 **Result: on citations and on helpful votes the record's weight does most of the work and the model's answers in the
-estimate do the rest. Designs that ignore the weight need 8.5–12× the labels on citations and miss the coverage line on
-votes; the weighted draw without the model needs 1.4–5.1×; the model's uncertainty adds 1.18–1.37× on phase 19's votes,
-1.30–1.80× on DecideBench's with three of five models, and nothing on citations. Where intervals break is not predicted
-by the number of labelled errors, and the exact count does not repair pgdocket's uncertainty-guided cells.**
+estimate do the rest. Designs that ignore the weight need 8.9–11.4× the labels on citations where their intervals hold,
+and miss the coverage line on votes; the weighted draw without the model needs 1.4–5.0×; the model's uncertainty adds
+1.18–1.37× on phase 19's votes, 1.30–1.80× on DecideBench's with three of five models, and nothing on citations. Where
+intervals break is not predicted by the number of labelled errors, and the exact count does not repair pgdocket's
+uncertainty-guided cells.**
 
 ![Labels each design needs relative to the weighted draw](report/figures/p22_baseline.en.png)
 
@@ -1720,13 +1728,15 @@ relative to the weighted draw. Hollow: the design's intervals miss the coverage 
 that carry half of the estimate's variance (right): mean over all outputs of phases 16–21 in each range (94% of them
 from DecideBench's per-group queries), and pgdocket's 45 cells. Dashed: 93%.*
 
-- **The weight does it on every real join.** On citations the designs that ignore it need 8.5–12× the weighted draw's
-  labels, on votes they miss the coverage line (they would need 5.2–9.9× on Amazon, 7.2–9.7× on DecideBench). Per
-  review year on DecideBench the weighted draw itself misses the line, with all five models, as in phase 20. On phase
+- **The weight does it on every real join.** On citations the designs that ignore it need 8.9–11.4× the weighted draw's
+  labels where their intervals hold (the topic shares with Jev); per citing year and with Kev-0.8B they miss the line.
+  On votes they miss it everywhere: at the primary budget they cover 90–92% of the time per Amazon category, 82–87% per
+  review year and 10–25% on DecideBench's vote-weighted share. Per review year on DecideBench the weighted draw itself
+  misses the line, with all five models, as in phase 20. On phase
   16's movie reviews the weight pays off only with heavy simulated reuse (9–15×); for box-office weights, the genre join
   and light reuse the group key is within 0.76–1.30×.
 - **The model counts more in the estimate than in the design.** Drawn by weight, with no uniform fifth, and estimated
-  from the labels alone, the answers need 1.7–1.8× the labels on citations with Jev (1.4× with Kev-0.8B), 4.6–5.1× on Amazon votes and 3.1–3.6× on
+  from the labels alone, the answers need 1.7–1.8× the labels on citations with Jev (1.4× with Kev-0.8B), 4.6–5.0× on Amazon votes and 3.1–3.6× on
   DecideBench. The model's uncertainty in the design adds 1.18–1.37× on Amazon, 1.30–1.80× with three of five models on
   DecideBench, and nothing on citations (0.99–1.06×).
 - **A few labels drawn by weight beat the answer without labels.** On citations the weighted draw and the query-aware
@@ -1739,7 +1749,7 @@ from DecideBench's per-group queries), and pgdocket's 45 cells. Dashed: 93%.*
   (post hoc) the split holds on citations, votes and DecideBench and not on phase 16, whose outputs with λ_half below 1
   cover 97% of the time.
 - **KevDB's interval does not rescue pgdocket's uncertainty-guided cells.** On pgdocket's data with uniform labels,
-  phase 16's interval covers 89% of the time on average (pgdocket's own 83%, the exact count 93%). Under its
+  phase 16's interval covers 89% of the time on average (#18's research interval 83%, the exact count 93%). Under its
   uncertainty-guided design both fail (83% and 76%), and the exact count leaves 19 of the 45 cells below 93% (lowest
   59%): in 14 of them it applies in fewer than 3% of the draws, because every label has five or more labelled rows. 19
   of the 22 cells where phase 16's interval covers less than 90% have λ_half below 1 (post hoc).
@@ -1753,12 +1763,13 @@ from DecideBench's per-group queries), and pgdocket's 45 cells. Dashed: 93%.*
 
 **What it means for `kevdb` and the paper.** The baseline is the weighted draw, credited to Kim (2026), with
 Koomullil (2026) for weight times the predicted error. What these phases add is evidence on citations and on helpful
-votes in two samples: the weight carries the gain, the model's answers in the estimate are worth 1.4–5.1× the labels,
+votes in two samples: the weight carries the gain, the model's answers in the estimate are worth 1.4–5.0× the labels,
 and its uncertainty in the design is worth 1.18–1.80× on votes (on DecideBench with three of five models) and nothing on
 citations. On check 2 of the owner's plan, this narrows the contradiction without explaining it: pgdocket's
 uncertainty-guided cells fail with KevDB's own interval too, so the estimator is not the cause, and under uniform labels
-pgdocket's own interval covers 83% of the time and KevDB's 89%, both below the line. No count of labelled errors fixed
-in advance predicts the failures; a quantity chosen after the run (λ_half) separates three of the four data sources.
+the research interval of pgdocket's #18 covers 83% of the time and KevDB's 89%, both below the line. No count of
+labelled errors fixed in advance predicts the failures; a quantity chosen after the run (λ_half) separates three of the
+four data sources.
 KevDB's three joins, with every draw of the weighted and query-aware designs, are exported for pgdocket's
 `estimate --weight` (`out/database/p22/export`, local only, no text); the export reproduces the frozen cells exactly.
 `kevdb.allocation` is unchanged.
@@ -1822,10 +1833,12 @@ reading of phases 20–22 repeated at a strict line, mean at least 94% and 10th 
 number resampled 2,000 times within its Monte Carlo error, as in phase 18. For phase 23, 100 of its 300 reviews drawn
 for a second reader; that reading is pending.
 
-**Result: the gain of drawing by weight does not rest on a few reviews, but its size does. Without the most-voted 1% of
-reviews the designs that ignore the votes need 1.8–5.6× the weighted draw's labels, instead of 5.2–9.9×. At the strict
-line the readings on citations and Amazon votes stand; on DecideBench's vote-weighted share the weighted draw itself
-misses it with four of five models. The Monte Carlo standard error of every headline multiple is under 3% of its value.**
+**Result: the gain of drawing by weight does not rest on a few reviews, but its size does. With every review the designs
+that ignore the votes miss the coverage line on both helpful-vote joins. Without the 10 or 1% most-voted reviews of each
+category they mostly meet it per Amazon category and on DecideBench's share, and need 1.8–6.6× the weighted draw's
+labels (1.8–4.6× without the top 1%); per Amazon review year they still miss it. At the strict line the readings on
+citations and Amazon votes stand; on DecideBench's vote-weighted share the weighted draw itself misses it with four of
+five models. The Monte Carlo standard error of every headline multiple is under 3% of its value.**
 
 ![Labels the designs that ignore the votes need as the most-voted reviews are left out](report/figures/p24_robustness.en.png)
 
@@ -1839,9 +1852,11 @@ the coverage line. On DecideBench 9.7× is every review.*
   10 as 256. Amazon's categories count as 115–2,128 effective reviews, the citation outputs as 310–1,406 papers.
 - **Without the top reviews the weighted draw still needs the fewest labels.** On DecideBench the designs that ignore the
   votes miss the coverage line with every review and without the top one; without the top 10 or 1% they meet it with
-  most models and need 1.8–5.0×. On Amazon per category they meet it without the top 10 (but U with Kev-0.8B) and need
-  2.2–3.9× without the top 1%; per review year they miss it at every k (2.9–9.9×). What the model adds keeps its
-  reading at every k: in the estimate (3.0–5.3×), and in the design but for elephant on DecideBench without the top 10.
+  most models and need 1.8–5.0×. On Amazon per category they miss it with every review and without the top one, meet
+  it without the top 10 (but U with Kev-0.8B) and need 4.3–6.6×, and 2.2–3.9× without the top 1%; per review year they
+  miss it at every k, covering 82–87% with every review and 91–93% without the top 1% (worst tenth 77–87%). What the
+  model adds keeps its reading at every k: in the estimate (3.0–5.3×), and in the design but for elephant on
+  DecideBench without the top 10.
 - **At the strict line the conclusions hold except on DecideBench's weighted share**, where the weighted draw covers
   93.5–93.8% with four models and 94.0% with Jev:
 
@@ -1852,14 +1867,14 @@ the coverage line. On DecideBench 9.7× is every review.*
   | The model's uncertainty adds: Amazon votes | 4 of 4 pairs | 3 of 4 |
   | Phase 20: count queries meeting the line, of 108 | design-based 68–88, DecideSQL 10 | 64–84, 8 |
   | Phase 21: the exact count valid on rare labels | every tier and design | every tier and design |
-  | pgdocket, uniform labels: own interval, T, E | 83%, 89%, 93% | all below 94% |
+  | pgdocket's data, uniform labels: #18's research interval, T, E | 83%, 89%, 93% | all below 94% |
 
 - **Monte Carlo error is small next to the effects.** Each number resampled within its own simulation error; the last
   column is the share of resamples in which the reading drawn from it holds:
 
   | Headline number | Value | Monte Carlo SE | Reading holds |
   | --- | --- | --- | --- |
-  | Labels U, C and G need on citations, against the weighted draw | 8.5–12.1× | at most 0.9% | 100% |
+  | Labels U, C and G need on citations, against the weighted draw, where they meet the line | 8.9–11.4× | at most 0.9% | 100% |
   | Coverage of U, C and G on DecideBench's weighted share | 10–25% | at most 1.0 point | 100% |
   | The weighted draw with the labels only, against it with the model | 1.4–5.0× | at most 1.8% | 58% (each 82–100%) |
   | The weighted draw against weight × uncertainty | 0.95–1.80× | at most 2.7% | 72% (each 86–100%) |
@@ -1868,7 +1883,7 @@ the coverage line. On DecideBench 9.7× is every review.*
   | DecideSQL's coverage of groups with more than ten positives | 67% | under 0.1 point | 100% |
   | The exact count on rare labels, worst mean and 10th percentile | 98.9%, 97.5% | at most 0.2 point | 100% |
   | The exact count's width against T, uniform sampling | 1.10× | 0.7% | 55% |
-  | pgdocket, uniform labels: own interval, T, E | 83%, 89%, 93% | at most 0.2 point | 100% |
+  | pgdocket's data, uniform labels: #18's research interval, T, E | 83%, 89%, 93% | at most 0.2 point | 100% |
 
   For the two rows of the model's contribution the reading is every member's class at once (adds, a little, no gain).
 - **Against the expectations written before the run.** As expected: DecideBench's effective number is below 10 and every
@@ -1987,8 +2002,8 @@ Cost: none; no model was called and nothing was downloaded. Machine time: 4 minu
 - Phase 22: most of the comparison with the weighted draw re-reads numbers phases 16–20 had published; new are the
   labels-only weighted draw and the answers without labels. The readings of where intervals break pool every output of
   phases 16–21, and 94% of them are DecideBench's per-group outputs; the splits by phase are post hoc. pgdocket's 45
-  cells had been seen with its own interval before the standard was written. G's chances are averaged over 200 draws.
-  The export carries no text and stays local, since the Amazon reviews state no license.
+  cells had been seen with #18's research interval before the standard was written. G's chances are averaged over 200
+  draws. The export carries no text and stays local, since the Amazon reviews state no license.
 - Phase 23: one reader, the owner, who knows the project; blinding hides which reviews are disagreements but not how
   ambiguous a text is. The quotes are not the whole reviews, so "the text reads as Jev answered" says the quote misleads,
   not that the critic's score is wrong. With 43% unclear, the shares siding with the score or with Jev are each lower
