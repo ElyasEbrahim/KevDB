@@ -1,6 +1,7 @@
 """kevdb.allocation on small synthetic DuckDB tables: budgets, groups that overlap, weights, exactness when every row is labelled,
 unbiasedness over many draws, refusals, rows labelled for certain, that it reproduces the designs phases 16 and 17 froze, and
-phase 21's exact count interval for rare labels (its numbers, where it applies, its coverage). Reads no data file, calls no model."""
+phase 21's exact count interval for rare labels (its numbers, where it applies, its coverage) and its variance floor for weighted
+outputs (its numbers, where it applies, that it is never narrower and covers more). Reads no data file, calls no model."""
 
 import sys
 from pathlib import Path
@@ -175,7 +176,7 @@ def test_the_exact_interval_matches_phase_21_on_small_cases(monkeypatch):
     out = plan.estimate(labels)
     assert out.column("output").to_pylist() == list("abcdefg")
     kind = np.array(out.column("interval").to_pylist())
-    assert kind.tolist() == ["exact"] * 5 + ["t"] * 2
+    assert kind.tolist() == ["exact"] * 5 + ["t", "floor"]  # g is weighted: the variance floor
     low, high = out.column("low").to_numpy(), out.column("high").to_numpy()
     fires, lo21, hi21 = phase21_exact(codes, plan.pi, plan.chosen, y)
     exact = kind == "exact"
@@ -202,7 +203,7 @@ def test_where_the_switch_does_not_fire_the_interval_is_unchanged(group, weight,
         with monkeypatch.context() as m:
             m.setattr(allocation, "SWITCH", 0)
             off = plan.estimate(labels)
-        assert set(off.column("interval").to_pylist()) == {"t"}
+        assert "exact" not in off.column("interval").to_pylist()
         for name in ("output", "estimate", "labelled", "rows"):
             assert on.column(name).equals(off.column(name))
         t = np.array(on.column("interval").to_pylist()) == "t"
@@ -210,7 +211,7 @@ def test_where_the_switch_does_not_fire_the_interval_is_unchanged(group, weight,
             assert np.array_equal(on.column(name).to_numpy()[t], off.column(name).to_numpy()[t])
         kinds += on.column("interval").to_pylist()
     if weight:
-        assert set(kinds) == {"t"}
+        assert set(kinds) == {"floor"}  # every output of this table has unequal weights
     if group == "grp" and not weight:
         assert {"t", "exact"} <= set(kinds)  # both kinds occur, so the comparison above is not empty
 
@@ -290,7 +291,7 @@ def test_where_nothing_is_capped_it_reproduces_the_design_phase_16_froze(switch,
         assert np.allclose(out.column("low").to_numpy(), lo) and np.allclose(out.column("high").to_numpy(), hi)
 
 
-def test_it_reproduces_the_design_phase_17_froze():
+def test_it_reproduces_the_design_phase_17_froze(monkeypatch):
     """One output weighted by a heavy-tailed count, like papers weighted by their citations: phase 17's query-aware design,
     in which the rows the water-filling caps are labelled for certain."""
     sys.path.insert(0, str(ROOT / "experiments" / "database"))
@@ -309,6 +310,8 @@ def test_it_reproduces_the_design_phase_17_froze():
     A, h = sp.csr_matrix((c / c.sum())[:, None]), np.array([0.01])
     ctx = M.Context(y, p, allocation.folds(keys, "p17|test|"), np.searchsorted(D.EDGES, p, side="right"),
                     np.zeros(len(keys), np.int64), A, h, A, h)
+    import p21_methods as M21
+
     pi = M17.static_pi(ctx, "QC", 60)
     assert (pi >= 1).sum() >= 3  # the heavy tail is capped: the rule this test is about
     for r in range(20):
@@ -318,6 +321,88 @@ def test_it_reproduces_the_design_phase_17_froze():
         plan = allocation.plan(con, "cited", key="id", p="p", weight="cites", budget=60, h=0.01, uniforms=U1, salt="p17|test|")
         assert np.allclose(plan.pi, pi) and (plan.chosen == xi).all()
         out = plan.estimate(labels)
-        assert out.column("interval").to_pylist() == ["t"]  # a weighted share: no exact interval
+        assert out.column("interval").to_pylist() == ["floor"]  # a weighted share: phase 21's variance floor
         assert np.allclose(out.column("estimate").to_numpy(), theta)
-        assert np.allclose(out.column("low").to_numpy(), lo) and np.allclose(out.column("high").to_numpy(), hi)
+        d = M21.draw_a(ctx, "QC", 60, U1, U2, pi)  # phase 21's draw: phase 17's numbers, plus yhat
+        assert np.allclose(d["theta"], theta) and np.allclose(d["V"], V)
+        flo, fhi = M21.rule_F(theta, V, df, certain, M21.anticipated_variance(M21.Shape(ctx), d["yhat"], d["pi"]))
+        assert np.allclose(out.column("low").to_numpy(), flo) and np.allclose(out.column("high").to_numpy(), fhi)
+        with monkeypatch.context() as m:
+            m.setattr(allocation, "FLOOR", False)  # the floor off: phase 17's t interval, as frozen
+            t = plan.estimate(labels)
+        assert t.column("interval").to_pylist() == ["t"]
+        assert np.allclose(t.column("low").to_numpy(), lo) and np.allclose(t.column("high").to_numpy(), hi)
+
+
+def test_the_floor_matches_phase_21_on_weighted_groups():
+    """Per-group shares weighted by a column, as a join weights them: the floor's ends equal phase 21's rule F
+    (p21_methods.anticipated_variance and rule_F) on the same draws, and are never inside the t interval."""
+    sys.path.insert(0, str(ROOT / "experiments" / "database"))
+    import p16_data as D
+    import p16_methods as M
+    import p17_methods as M17
+    import p21_methods as M21
+
+    con, labels = table()
+    rows = con.execute("SELECT id, grp, p, label, weight FROM reviews").fetchall()
+    keys = [r[0] for r in rows]
+    codes = np.unique([r[1] for r in rows], return_inverse=True)[1]
+    y, p = np.array([[r[3]] for r in rows], float), np.array([[r[2]] for r in rows], float)
+    w = np.array([r[4] for r in rows], float)
+    K = codes.max() + 1
+    A = sp.csr_matrix((w / np.bincount(codes, weights=w)[codes], (np.arange(len(keys)), codes)), shape=(len(keys), K))
+    h = np.full(K, 0.10)
+    ctx = M.Context(y, p, allocation.folds(keys, "p21|test|"), np.searchsorted(D.EDGES, p, side="right"), codes, A, h, A, h)
+    pi = M17.static_pi(ctx, "QC", 60)  # phase 17's water-filling, which caps rows as this module does
+    shape = M21.Shape(ctx)
+    for r in range(20):
+        U1, U2 = M17.uniforms(9, r, len(keys))
+        d = M21.draw_a(ctx, "QC", 60, U1, U2, pi)
+        plan = allocation.plan(con, "reviews", key="id", p="p", group="grp", weight="weight", budget=60, h=0.10, uniforms=U1,
+                               salt="p21|test|")
+        assert np.allclose(plan.pi, d["pi"]) and (plan.chosen == d["xi"]).all()
+        out = plan.estimate(labels)
+        assert set(out.column("interval").to_pylist()) == {"floor"}
+        flo, fhi = M21.rule_F(d["theta"], d["V"], d["df"], d["certain"], M21.anticipated_variance(shape, d["yhat"], d["pi"]))
+        tlo, thi = M.interval(d["theta"], d["V"], d["df"], d["certain"])
+        low, high = out.column("low").to_numpy(), out.column("high").to_numpy()
+        assert np.allclose(low, flo) and np.allclose(high, fhi)
+        assert (low <= tlo + 1e-12).all() and (high >= thi - 1e-12).all()
+
+
+def weighted_rare_table(seed=3):
+    """A weighted group of 300 rows with 5 positives that the cheap model rates like its negatives, beside an ordinary group of
+    300; weights log-normal."""
+    rng = np.random.default_rng(seed)
+    label = np.r_[np.ones(5, int), np.zeros(295, int), (rng.random(300) < 0.4).astype(int)]
+    p = np.r_[np.clip(rng.normal(0.05, 0.02, 300), 0.005, 0.3),
+              np.clip(0.4 + 0.5 * (label[300:] - 0.4) + rng.normal(0, 0.15, 300), 0.02, 0.98)]
+    w = np.round(np.exp(rng.normal(0, 1, 600)), 3)
+    con = duckdb.connect()
+    con.register("incoming", pa.table({"id": [f"r{i}" for i in range(600)], "grp": ["rare"] * 300 + ["big"] * 300, "p": p,
+                                       "label": label, "w": w}))
+    con.execute("CREATE TABLE reviews AS SELECT * FROM incoming")
+    return con, {f"r{i}": int(v) for i, v in enumerate(label)}, float((w[:300] * label[:300]).sum() / w[:300].sum())
+
+
+def test_the_floor_covers_a_weighted_rare_label_more_often(monkeypatch):
+    """At 60 labels the floor covers the weighted rare group's share clearly more often than the t interval, and is never
+    narrower. It is not a guarantee: where the model rates the rare label's rows like the others, both stay below 93% here
+    (about 88% and 76%), as docs/allocation.md says."""
+    con, labels, truth = weighted_rare_table()
+
+    def cover():
+        hits, ends = 0, []
+        for seed in range(400):
+            out = allocation.plan(con, "reviews", key="id", p="p", group="grp", weight="w", budget=60, seed=seed).estimate(labels)
+            k = out.column("output").to_pylist().index("rare")
+            lo, hi = out.column("low")[k].as_py(), out.column("high")[k].as_py()
+            hits += lo - 1e-12 <= truth <= hi + 1e-12
+            ends.append((lo, hi))
+        return hits / 400, np.array(ends)
+
+    floor, f_ends = cover()
+    monkeypatch.setattr(allocation, "FLOOR", False)
+    t, t_ends = cover()
+    assert floor >= t + 0.05
+    assert (f_ends[:, 0] <= t_ends[:, 0] + 1e-12).all() and (f_ends[:, 1] >= t_ends[:, 1] - 1e-12).all()

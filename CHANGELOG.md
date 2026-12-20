@@ -115,6 +115,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   hypergeometric when every row of the group had the same chance of a label, otherwise the worst case over which
   unlabelled rows carry it; weighted shares keep the t interval. A new column, `interval`, says `t` or `exact`. Tests
   check it against `experiments/database/p21_methods.py`; documented in `docs/allocation.md`.
+- `kevdb.allocation` gives weighted shares phase 21's variance floor instead of the t interval: the variance is raised to
+  at least what it would be if each row's label were a coin with the model's corrected probability. Phase 21 found the t
+  interval under-covers on weighted per-group shares (DecideBench's per-year vote-weighted shares, four of five models)
+  and the floor repairs them at 1.3–1.8× the width; it costs 1.1–2.6× where the t interval already held. The `interval`
+  column says `floor` for these outputs, and `allocation.FLOOR = False` restores the t interval. Tests check it against
+  `experiments/database/p21_methods.py` (rule F) on phase 17's design and on weighted groups, that it is never narrower,
+  and that it covers a weighted rare-label group more often (87.5% against 76.1% in 1,000 draws; not to the line, as the
+  docs say).
 
 ### Fixed
 
