@@ -19,8 +19,12 @@ with fewer than five labelled rows of its rarer label. There the t interval can 
 under this design, it covered the worst tenth of such groups as little as 54% of the time), so the interval is phase 21's
 exact interval for that label's count: the hypergeometric one when every row of the output had the same inclusion
 probability, otherwise the worst case over which unlabelled rows carry the label. It met phase 16's coverage line on such
-groups under all five designs phase 21 tried (worst tenth at least 98.3% under this one). See experiments/database/README.md,
-"Phase 21".
+groups under all five designs phase 21 tried (worst tenth at least 98.3% under this one). On a weighted output (a share whose
+rows carry unequal weights) no exact interval exists, and phase 21 found the t interval under-covers there too (DecideBench's
+vote-weighted shares per review year); there the interval is phase 21's variance floor: the t interval with the variance never
+below what it would be if each unlabelled row's label were a coin with the model's corrected probability. It repaired those
+shares with four of five models, at 1.3 to 1.8 times the t interval's width (1.1 to 2.6 times where the t interval already
+held). See experiments/database/README.md, "Phase 21".
 
     plan = allocation.plan(con, "reviews", key="id", p="p", group="movie", budget=2000)
     plan.rows()                       # the rows to label: key, p, inclusion_probability (a pyarrow table)
@@ -43,6 +47,7 @@ import pyarrow as pa
 
 MIX = 0.2  # share of the budget spread uniformly over the rows that are not labelled for certain
 SWITCH = 5  # the exact count interval replaces the t interval where fewer than SWITCH labelled rows carry the rarer label
+FLOOR = True  # weighted outputs get phase 21's variance floor, V = max(V, Vt); False gives them the t interval
 BUCKETS = (16, 128, 1024, 8192, 1 << 20)  # outputs batched by their number of unlabelled rows, for the Poisson-binomial bound
 CELLS = 1 << 21  # at most this many padded entries per batch
 
@@ -338,14 +343,9 @@ class Plan:
         at = np.flatnonzero(self.chosen)
         return pa.table({"key": [self.keys[i] for i in at], "p": self.p[at], "inclusion_probability": self.pi[at]})
 
-    def _exact(self, y: np.ndarray, alpha: float):
-        """Phase 21's rule E: per output, whether the exact count interval replaces the t interval, and its ends as shares.
-
-        It applies to an output whose rows count equally (rows of weight 0 count in no output; a row listed twice in a group counts
-        twice) and whose labelled rows are 0 or 1, where fewer than SWITCH labelled rows carry the rarer observed label (positives on
-        a tie). The interval is for that label's count, divided by the output's rows: the hypergeometric one when every row of the
-        output had the same inclusion probability, otherwise the worst-case Poisson-binomial bound, with the rows labelled for
-        certain counted as known."""
+    def _memberships(self):
+        """The distinct (output, row) pairs with positive influence (a row listed twice in a group counts once, with its influences
+        summed), as (col, row, a), and per output the number of such rows n and whether its rows count equally (equal)."""
         N, K = len(self.keys), len(self.outputs)
         pairs, at = np.unique(self.member_output * N + self.member_row, return_inverse=True)
         a = np.bincount(at, weights=self.influence)  # per (output, row): the row's influence on the output
@@ -355,13 +355,38 @@ class Plan:
         amin, amax = np.full(K, np.inf), np.zeros(K)
         np.minimum.at(amin, col, a)
         np.maximum.at(amax, col, a)
+        return col, row, a, n, amax - amin <= 1e-12 * amax
+
+    def _floor(self, yhat: np.ndarray):
+        """Phase 21's rule F: per output, whether its rows carry unequal weights (weighted), and the variance floor
+        Vt = sum over its rows of a^2 (1 - pi)/pi q (1 - q), q = yhat clipped to [1/(n + 1), n/(n + 1)]
+        (experiments/database/p21_methods.anticipated_variance)."""
+        col, row, a, n, equal = self._memberships()
+        K = len(self.outputs)
+        qlo = 1.0 / (n[col] + 1)
+        q = np.clip(yhat[row], qlo, 1 - qlo)
+        pr = self.pi[row]
+        w = np.divide(1 - pr, pr, out=np.zeros_like(pr), where=pr > 0)
+        Vt = np.bincount(col, weights=a**2 * w * q * (1 - q), minlength=K)
+        return (n > 0) & ~equal, Vt
+
+    def _exact(self, y: np.ndarray, alpha: float):
+        """Phase 21's rule E: per output, whether the exact count interval replaces the t interval, and its ends as shares.
+
+        It applies to an output whose rows count equally (rows of weight 0 count in no output; a row listed twice in a group counts
+        twice) and whose labelled rows are 0 or 1, where fewer than SWITCH labelled rows carry the rarer observed label (positives on
+        a tie). The interval is for that label's count, divided by the output's rows: the hypergeometric one when every row of the
+        output had the same inclusion probability, otherwise the worst-case Poisson-binomial bound, with the rows labelled for
+        certain counted as known."""
+        K = len(self.outputs)
+        col, row, a, n, equal = self._memberships()
         x, yr = self.chosen[row], y[row]
         odd = np.bincount(col, weights=(x & (yr != 0) & (yr != 1)).astype(float), minlength=K) > 0
         m = np.bincount(col, weights=x.astype(float), minlength=K).astype(np.int64)
         pos = np.bincount(col, weights=(x & (yr == 1)).astype(float), minlength=K).astype(np.int64)
         neg = m - pos
         s = np.minimum(pos, neg)
-        fires = (n > 0) & (amax - amin <= 1e-12 * amax) & ~odd & (s < SWITCH)
+        fires = (n > 0) & equal & ~odd & (s < SWITCH)
         chosen_pos = pos <= neg
         pmin, pmax = np.full(K, np.inf), np.full(K, -np.inf)
         np.minimum.at(pmin, col, self.pi[row])
@@ -381,9 +406,11 @@ class Plan:
         """labels: key -> 0/1 for every chosen row (other keys are ignored). One row per output: estimate, low, high, labelled, rows,
         interval.
 
-        interval says which interval the output got: "t", phase 16's Student's t interval around the estimate, or "exact", phase
+        interval says which interval the output got: "t", phase 16's Student's t interval around the estimate; "exact", phase
         21's exact interval for the count of its rarer label, where fewer than SWITCH labelled rows carry that label and the
-        output's rows count equally (an unweighted count or share). The exact interval does not use the model, so the estimate may
+        output's rows count equally (an unweighted count or share); or "floor", on an output whose rows carry unequal weights,
+        phase 21's variance floor: the t interval with the variance raised to at least Vt (see _floor), never narrower than
+        the t interval. The exact interval does not use the model, so the estimate may
         lie outside it; it is empty (low > high) when no count is consistent with the labels at this level, which can happen only
         under unequal inclusion probabilities, and in at most 1 - level of draws, since it is then a miss."""
         chosen = np.flatnonzero(self.chosen)
@@ -403,12 +430,14 @@ class Plan:
         theta = self._sum(yhat + np.where(x, res / self.pi, 0.0))
         V = self._sum(np.where(x, res**2 * (1 - self.pi) / self.pi**2, 0.0), squared=True)
         df = self._count(x & (self.pi < 1)) - 1
-        low, high = interval(theta, V, df, self._count(~x) == 0, level)
+        weighted, Vt = self._floor(yhat)
+        weighted &= FLOOR
+        low, high = interval(theta, np.where(weighted, np.maximum(V, Vt), V), df, self._count(~x) == 0, level)
         exact, exact_low, exact_high = self._exact(y, round(1 - level, 12))  # 1 - 0.95 is 0.050000000000000044 unrounded
         low, high = np.where(exact, exact_low, low), np.where(exact, exact_high, high)
         return pa.table({"output": [str(o) for o in self.outputs], "estimate": theta, "low": low, "high": high,
                          "labelled": self._count(x).astype(np.int64), "rows": self._count(np.ones_like(x)).astype(np.int64),
-                         "interval": np.where(exact, "exact", "t").tolist()})
+                         "interval": np.where(exact, "exact", np.where(weighted, "floor", "t")).tolist()})
 
 
 def plan(con: duckdb.DuckDBPyConnection, table: str, *, key: str, p: str, budget: float, group: str | None = None,

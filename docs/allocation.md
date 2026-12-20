@@ -54,7 +54,16 @@ through a join, weighted by box office) on Jev's cached answers.
   unequal chances of a label, it assumes the worst about which unlabelled rows carry it), and the `interval` column says
   `exact` instead of `t`. In phase 21 this covered such groups at least 98.3% of the time in the worst tenth. It is wider
   on those groups, where the t interval was too narrow; on well-sampled groups it was within 2% of the t interval's width
-  at the largest budgets but 17–44% wider at three others. Weighted shares have no exact interval and keep the t interval.
+  at the largest budgets but 17–44% wider at three others.
+- **A variance floor on weighted shares.** A weighted share has no exact interval, and phase 21 found the t interval
+  under-covers there too: on DecideBench's vote-weighted shares per review year it missed the coverage line with four of
+  five models at 200 labels. On every output whose rows carry unequal weights `estimate` raises the variance to at least
+  what it would be if each row's label were a coin with the model's corrected probability (phase 21's rule F), and the
+  `interval` column says `floor`. It is never narrower than the t interval. In phase 21 it repaired those per-year
+  shares at 1.3–1.8× the t interval's width, and cost 1.1–2.6× on the vote-weighted shares where the t interval already
+  held. It is not a guarantee: the floor leans on the model, so where the model rates a rare label's rows like the
+  others it helps but can still fall short (in a test case of 300 weighted rows with 5 positives at 60 labels, 87.5% of
+  1,000 draws against the t interval's 76.1%). Set `allocation.FLOOR = False` for the t interval.
 - **A second model's answers are not labels.** In phase 16, intervals for the share of positive reviews built that way
   covered the second model's own share 94–95% of the time and the human truth 0–0.1%: when Jev is wrong, other models
   are wrong 64–85% of the time.
