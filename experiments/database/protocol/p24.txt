@@ -360,3 +360,7 @@ Expectations:
 Result files (sha256): out/database/p24/report.txt 6c2cdc162414903e1529020eae10a5c3c728b6ebda1807bcddd252560b0349db, results.json
 fd57005a5923fc06b834829db181526fa18e61c636a5591e5176523efe4d092e; out/database/p24/cells: 2,484 cells,
 45add18ee8ff20b696e1ed6268a14db8d82bbaec7562178591595d8dc3c39ac6 (the recipe above).
+
+2026-12-20  Note on a name, added after the record (nothing above changes, and no reading or number does). In D10, S6 and the tables,
+pgdocket's "own interval" is the interval of pgdocket's #18 research harness (frontier.py, a normal interval with no floors), as in phase
+22, not pgdocket's shipped estimate with its floors (#30-31, #52). The README names it "#18's research interval" since 4eeb502.

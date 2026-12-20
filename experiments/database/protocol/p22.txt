@@ -253,3 +253,9 @@ U, C, G, QC and S cover .80-.91 below 1 and .93-.97 from 1 up, QU .94-.96 throug
 covers .93 or more also have it below 1.
 Result files (sha256): out/database/p22/report.txt fd5de06e81710de05f1eac50ac247db811b84c9d802960d3eccdc7cd9d311aa2, results.json b6c9d5b2d5f95dbdd6d1fb9dcbbfb1d1d2a46698d7c9f14bea92c009caa17ed4,
 export/check.json b789841deb7276025bd796d9ca222657f97f2d910802eb969e3d8eeca53f996a.
+
+2026-12-20  Note on a name, added after the record (nothing above changes, and no reading or number does). Where this standard and its
+record say pgdocket's "own interval" (or "own"), they mean the interval of pgdocket's #18 research harness (October 2026, frontier.py):
+a normal interval with no floors, replayed here on #18's 45 cells. pgdocket's shipped estimate, which switches to a betting interval below
+10 labelled rows each way (#30-31) and below 5 labelled disagreements (#52), was not replayed in this phase. The public summaries name it
+"#18's research interval" since 4eeb502.
